@@ -1,0 +1,289 @@
+// Offline checks of the audio engine. Build with -DAIREQ_BUILD_TESTS=ON and run AirEQTests.
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "PluginProcessor.h"
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <cstdio>
+
+namespace
+{
+constexpr double fs = 48000.0;
+constexpr int block = 512;
+int failures = 0;
+
+void check (bool ok, const char* name, double value)
+{
+    std::printf ("[%s] %-58s %8.2f\n", ok ? "PASS" : "FAIL", name, value);
+    if (! ok) ++failures;
+}
+
+void set (AirEqAudioProcessor& p, const juce::String& id, float value)
+{
+    auto* param = p.apvts.getParameter (id);
+    jassert (param != nullptr);
+    param->setValueNotifyingHost (param->convertTo0to1 (value));
+}
+
+void resetAll (AirEqAudioProcessor& p)
+{
+    for (auto* param : p.getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (param))
+            r->setValueNotifyingHost (r->getDefaultValue());
+}
+
+// Runs a sine (L, R amplitudes) through the processor, returns output RMS in dB of
+// the left channel (or right if useRight) measured over the last second.
+double runSine (AirEqAudioProcessor& p, double freq, float ampL, float ampR, double seconds = 2.0, bool useRight = false,
+                std::vector<float>* capture = nullptr)
+{
+    p.prepareToPlay (fs, block);
+    juce::AudioBuffer<float> buf (2, block);
+    juce::MidiBuffer midi;
+    const int total = (int) (seconds * fs), measureFrom = total - (int) fs;
+    double sum = 0.0; int count = 0; double phase = 0.0;
+    const double inc = 2.0 * juce::MathConstants<double>::pi * freq / fs;
+
+    for (int pos = 0; pos < total; pos += block)
+    {
+        for (int i = 0; i < block; ++i)
+        {
+            const float s = (float) std::sin (phase);
+            phase += inc;
+            buf.setSample (0, i, s * ampL);
+            buf.setSample (1, i, s * ampR);
+        }
+        p.processBlock (buf, midi);
+        for (int i = 0; i < block; ++i)
+        {
+            const float v = buf.getSample (useRight ? 1 : 0, i);
+            if (! std::isfinite (v)) return 999.0;
+            if (pos + i >= measureFrom) { sum += (double) v * v; ++count; if (capture) capture->push_back (v); }
+        }
+    }
+    return 10.0 * std::log10 (sum / std::max (1, count) + 1e-30);
+}
+
+double sineRmsDb (float amp) { return 20.0 * std::log10 (amp / std::sqrt (2.0)); }
+
+// Level of one frequency in a signal (Goertzel), in dB relative to a full-scale sine.
+double toneLevelDb (const std::vector<float>& x, double freq)
+{
+    const double w = 2.0 * juce::MathConstants<double>::pi * freq / fs, c = 2.0 * std::cos (w);
+    double s1 = 0, s2 = 0;
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        const double hann = 0.5 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * (double) i / (double) (x.size() - 1));
+        const double s0 = x[i] * hann + c * s1 - s2; s2 = s1; s1 = s0;
+    }
+    const double mag = std::sqrt (s1 * s1 + s2 * s2 - c * s1 * s2);
+    return 20.0 * std::log10 (mag / (x.size() * 0.25) + 1e-30);
+}
+} // namespace
+
+// Renders the editor with some bands on and pink-ish noise in the analyzer, saves a PNG.
+static int snapshot (const char* path)
+{
+    AirEqAudioProcessor p;
+    p.setPlayConfigDetails (2, 2, fs, block);
+    auto b = [&] (int i, const char* n, float v) { set (p, params::bandId (i, n), v); };
+    b (0, "on", 1); b (0, "type", params::LowCut); b (0, "freq", 35); b (0, "slope", 2);
+    b (1, "on", 1); b (1, "type", params::LowShelf); b (1, "freq", 110); b (1, "gain", 2.5f);
+    b (2, "on", 1); b (2, "type", params::Bell); b (2, "freq", 320); b (2, "gain", -4); b (2, "q", 1.6f);
+    b (2, "dyn", 1); b (2, "thresh", -40); b (2, "range", -6);
+    b (3, "on", 1); b (3, "type", params::Bell); b (3, "freq", 2400); b (3, "gain", 2); b (3, "q", 1.2f);
+    b (5, "on", 1); b (5, "type", params::HighShelf); b (5, "freq", 9000); b (5, "gain", 3);
+    set (p, params::airOn, 1); set (p, params::airFreq, 8000);
+
+    p.prepareToPlay (fs, block);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+    juce::AudioBuffer<float> buf (2, block);
+    juce::MidiBuffer midi;
+    juce::Random rng (3);
+    float lp1 = 0, lp2 = 0;
+    for (int n = 0; n < 40; ++n)
+    {
+        for (int i = 0; i < block; ++i)
+        {
+            const float w = rng.nextFloat() * 2.0f - 1.0f;
+            lp1 = 0.97f * lp1 + 0.03f * w; lp2 = 0.6f * lp2 + 0.4f * w;
+            const float v = 0.25f * (lp1 * 6.0f + lp2 + 0.3f * w);
+            buf.setSample (0, i, v); buf.setSample (1, i, v * 0.9f);
+        }
+        p.processBlock (buf, midi);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (35);
+    }
+    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+    juce::File (path).deleteFile();
+    juce::FileOutputStream os { juce::File (path) };
+    juce::PNGImageFormat().writeImageToStream (img, os);
+    std::printf ("snapshot written: %s\n", path);
+    return 0;
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    if (argc > 2 && juce::String (argv[1]) == "--snapshot")
+        return snapshot (argv[2]);
+
+    AirEqAudioProcessor p;
+    p.setPlayConfigDetails (2, 2, fs, block);
+
+    // 1. Everything off: unity gain
+    resetAll (p);
+    {
+        const double d = runSine (p, 1000.0, 0.5f, 0.5f) - sineRmsDb (0.5f);
+        check (std::abs (d) < 0.05, "bypass-like: all bands off, 1 kHz gain (dB)", d);
+    }
+
+    // 2. Bell +6 dB at 1 kHz
+    resetAll (p);
+    set (p, params::bandId (2, "on"), 1); set (p, params::bandId (2, "type"), params::Bell);
+    set (p, params::bandId (2, "freq"), 1000); set (p, params::bandId (2, "gain"), 6); set (p, params::bandId (2, "q"), 1);
+    {
+        const double d = runSine (p, 1000.0, 0.25f, 0.25f) - sineRmsDb (0.25f);
+        check (std::abs (d - 6.0) < 0.2, "bell +6 dB @1k: gain at 1 kHz (dB)", d);
+        const double d2 = runSine (p, 100.0, 0.25f, 0.25f) - sineRmsDb (0.25f);
+        check (std::abs (d2) < 0.3, "bell +6 dB @1k: gain at 100 Hz (dB)", d2);
+    }
+
+    // 3. Low cut 200 Hz, 24 dB/oct
+    resetAll (p);
+    set (p, params::bandId (0, "on"), 1); set (p, params::bandId (0, "type"), params::LowCut);
+    set (p, params::bandId (0, "freq"), 200); set (p, params::bandId (0, "slope"), 1);
+    {
+        const double d = runSine (p, 50.0, 0.5f, 0.5f) - sineRmsDb (0.5f);
+        check (d < -40.0, "low cut 200 Hz 24 dB/oct: gain at 50 Hz (dB)", d);
+        const double d2 = runSine (p, 200.0, 0.5f, 0.5f) - sineRmsDb (0.5f);
+        check (std::abs (d2 + 3.0) < 0.5, "low cut 200 Hz 24 dB/oct: gain at cutoff (dB)", d2);
+        const double d3 = runSine (p, 2000.0, 0.5f, 0.5f) - sineRmsDb (0.5f);
+        check (std::abs (d3) < 0.1, "low cut 200 Hz 24 dB/oct: gain at 2 kHz (dB)", d3);
+    }
+    set (p, params::bandId (0, "slope"), 3);
+    {
+        const double d = runSine (p, 50.0, 0.5f, 0.5f) - sineRmsDb (0.5f);
+        check (d < -80.0, "low cut 200 Hz 48 dB/oct: gain at 50 Hz (dB)", d);
+    }
+
+    // 4. Dynamic band: cut only when loud
+    resetAll (p);
+    set (p, params::bandId (3, "on"), 1); set (p, params::bandId (3, "type"), params::Bell);
+    set (p, params::bandId (3, "freq"), 1000); set (p, params::bandId (3, "gain"), 0); set (p, params::bandId (3, "q"), 1);
+    set (p, params::bandId (3, "dyn"), 1); set (p, params::bandId (3, "thresh"), -30); set (p, params::bandId (3, "range"), -12);
+    {
+        const double loud = runSine (p, 1000.0, 0.5f, 0.5f) - sineRmsDb (0.5f);
+        check (loud < -8.0 && loud > -12.5, "dynamic: loud 1 kHz (-6 dBFS) is reduced (dB)", loud);
+        const double quiet = runSine (p, 1000.0, 0.003f, 0.003f) - sineRmsDb (0.003f);
+        check (std::abs (quiet) < 0.3, "dynamic: quiet 1 kHz (-50 dBFS) unchanged (dB)", quiet);
+        const double other = runSine (p, 100.0, 0.5f, 0.5f) - sineRmsDb (0.5f);
+        check (std::abs (other) < 1.0, "dynamic: loud 100 Hz outside band unchanged (dB)", other);
+    }
+
+    // 5. Mid/Side: a band on Side does nothing to a mono (L = R) signal
+    resetAll (p);
+    set (p, params::bandId (1, "on"), 1); set (p, params::bandId (1, "type"), params::Bell);
+    set (p, params::bandId (1, "freq"), 1000); set (p, params::bandId (1, "gain"), 12); set (p, params::bandId (1, "place"), params::Side);
+    {
+        const double d = runSine (p, 1000.0, 0.25f, 0.25f) - sineRmsDb (0.25f);
+        check (std::abs (d) < 0.05, "side-only +12 dB band on mono signal (dB)", d);
+        const double d2 = runSine (p, 1000.0, 0.25f, -0.25f) - sineRmsDb (0.25f);
+        check (std::abs (d2 - 12.0) < 0.3, "side-only +12 dB band on pure side signal (dB)", d2);
+    }
+
+    // 6. Air saturation adds harmonics above its frequency, nothing below
+    resetAll (p);
+    set (p, params::airOn, 1); set (p, params::airFreq, 3000); set (p, params::airDrive, 18); set (p, params::airMix, 100);
+    {
+        std::vector<float> out;
+        runSine (p, 5000.0, 0.5f, 0.5f, 2.0, false, &out);
+        const double h3 = toneLevelDb (out, 15000.0);
+        check (h3 > -50.0, "air on: 3rd harmonic of 5 kHz present (dBFS)", h3);
+
+        std::vector<float> outLow;
+        const double low = runSine (p, 200.0, 0.5f, 0.5f, 2.0, false, &outLow) - sineRmsDb (0.5f);
+        check (std::abs (low) < 0.1, "air on: 200 Hz level unchanged (dB)", low);
+        const double h3low = toneLevelDb (outLow, 600.0);
+        check (h3low < -90.0, "air on: no harmonics from 200 Hz (dBFS)", h3low);
+    }
+    set (p, params::airChar, params::Tube);
+    {
+        std::vector<float> out;
+        runSine (p, 5000.0, 0.5f, 0.5f, 2.0, false, &out);
+        const double h2 = toneLevelDb (out, 10000.0);
+        check (h2 > -50.0, "air tube: 2nd harmonic of 5 kHz present (dBFS)", h2);
+    }
+    set (p, params::airOn, 0);
+    {
+        std::vector<float> out;
+        runSine (p, 5000.0, 0.5f, 0.5f, 2.0, false, &out);
+        const double h3 = toneLevelDb (out, 15000.0);
+        check (h3 < -100.0, "air off: no harmonics (dBFS)", h3);
+    }
+
+    // 7. Stress: extreme settings with noise, no NaN / Inf / runaway
+    resetAll (p);
+    juce::Random rng (1);
+    for (int b = 0; b < params::numBands; ++b)
+    {
+        set (p, params::bandId (b, "on"), 1);
+        set (p, params::bandId (b, "type"), (float) (b % 6));
+        set (p, params::bandId (b, "freq"), b % 2 ? 20000.0f : 20.0f);
+        set (p, params::bandId (b, "gain"), b % 2 ? 24.0f : -24.0f);
+        set (p, params::bandId (b, "q"), b % 3 ? 18.0f : 0.1f);
+        set (p, params::bandId (b, "slope"), 3);
+        set (p, params::bandId (b, "dyn"), 1);
+        set (p, params::bandId (b, "attack"), 0.1f);
+        set (p, params::bandId (b, "release"), 5.0f);
+    }
+    set (p, params::airOn, 1); set (p, params::airDrive, 24); set (p, params::airMix, 100);
+    {
+        p.prepareToPlay (fs, block);
+        juce::AudioBuffer<float> buf (2, block);
+        juce::MidiBuffer midi;
+        bool finite = true; float peak = 0.0f;
+        for (int n = 0; n < 400; ++n)
+        {
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < block; ++i)
+                    buf.setSample (c, i, rng.nextFloat() * 2.0f - 1.0f);
+            // move parameters while running
+            set (p, params::bandId (n % 6, "freq"), 20.0f + 19980.0f * rng.nextFloat());
+            set (p, params::bandId (n % 6, "type"), (float) rng.nextInt (6));
+            p.processBlock (buf, midi);
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < block; ++i)
+                {
+                    const float v = buf.getSample (c, i);
+                    finite &= std::isfinite (v);
+                    peak = std::max (peak, std::abs (v));
+                }
+        }
+        check (finite, "stress: extreme settings + noise stay finite (peak)", peak);
+
+        // Stability: after the input stops, the output must die out.
+        float tail = 0.0f;
+        for (int n = 0; n < 200; ++n)
+        {
+            buf.clear();
+            p.processBlock (buf, midi);
+            if (n >= 190)
+                for (int c = 0; c < 2; ++c)
+                    tail = std::max (tail, buf.getMagnitude (c, 0, block));
+        }
+        check (std::isfinite (tail) && tail < 1.0e-4f, "stress: output decays to silence after input stops", tail);
+    }
+
+    // 8. State save / restore
+    resetAll (p);
+    set (p, params::bandId (4, "freq"), 3333.0f);
+    {
+        juce::MemoryBlock mb;
+        p.getStateInformation (mb);
+        set (p, params::bandId (4, "freq"), 100.0f);
+        p.setStateInformation (mb.getData(), (int) mb.getSize());
+        const float f = p.apvts.getRawParameterValue (params::bandId (4, "freq"))->load();
+        check (std::abs (f - 3333.0f) < 1.0f, "state save/restore keeps band 5 freq (Hz)", f);
+    }
+
+    std::printf ("\nLatency: %d samples\n%s\n", p.getLatencySamples(), failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED");
+    return failures == 0 ? 0 : 1;
+}
