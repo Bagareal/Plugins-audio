@@ -37,6 +37,10 @@ private:
     void renameCurrent();
     void deleteCurrent();
     void confirmReset();
+    void exportPresets();
+    void importPresets();
+    void askImportMode (const juce::File& file, const juce::StringArray& names);
+    void runImport (const juce::File& file, PresetManager::ImportMode mode);
     void askForName (const juce::String& title, const juce::String& initial, std::function<void (juce::String)> onOk);
 
     AirEqAudioProcessor& processor;
@@ -46,6 +50,8 @@ private:
     IconButton prevButton { {}, IconButton::Icon::left }, nextButton { {}, IconButton::Icon::right };
     IconButton nameButton { {}, IconButton::Icon::none };
     IconButton saveButton { "Save", IconButton::Icon::save, true }, resetButton { "Reset", IconButton::Icon::reset };
+
+    std::unique_ptr<juce::FileChooser> chooser; // kept alive while the dialog is open
 
     juce::String shownName;
     bool shownDirty = false;

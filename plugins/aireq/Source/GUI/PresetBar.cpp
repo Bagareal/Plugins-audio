@@ -181,6 +181,9 @@ void PresetBar::showMenu()
     menu.addItem (2002, "Rename...", isUser);
     menu.addItem (2003, isUser ? "Delete \"" + current + "\"" : juce::String ("Delete"), isUser);
     menu.addItem (2004, "Open preset folder");
+    menu.addSeparator();
+    menu.addItem (2005, "Export all my presets (backup)...", ! userNames.isEmpty());
+    menu.addItem (2006, "Import presets...");
 
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&nameButton).withMinimumWidth (nameButton.getWidth()),
                         [this, factoryNames, userNames] (int result)
@@ -196,6 +199,8 @@ void PresetBar::showMenu()
                                 presets.getDirectory().createDirectory();
                                 presets.getDirectory().startAsProcess();
                             }
+                            else if (result == 2005) exportPresets();
+                            else if (result == 2006) importPresets();
                             refresh();
                         });
 }
@@ -244,6 +249,16 @@ static void confirm (juce::Component& owner, const juce::String& message, const 
         if (result == 1)
             onOk();
     }), true);
+}
+
+static void notice (juce::Component& owner, const juce::String& message)
+{
+    auto* top = owner.getTopLevelComponent();
+    auto* w = new juce::AlertWindow ({}, message, juce::MessageBoxIconType::NoIcon);
+    w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    top->addAndMakeVisible (w);
+    w->setCentrePosition (top->getLocalBounds().getCentre());
+    w->enterModalState (true, nullptr, true);
 }
 
 void PresetBar::saveAs (const juce::String& suggestedName)
@@ -305,4 +320,96 @@ void PresetBar::confirmReset()
         safe->presets.resetAll();
         safe->refresh();
     });
+}
+
+//==============================================================================
+void PresetBar::exportPresets()
+{
+    const auto suggested = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                               .getChildFile (juce::String ("Air EQ presets ")
+                                              + juce::Time::getCurrentTime().formatted ("%Y-%m-%d")
+                                              + PresetManager::bankExtension);
+
+    chooser = std::make_unique<juce::FileChooser> ("Export all my presets", suggested, juce::String ("*") + PresetManager::bankExtension);
+    juce::Component::SafePointer<PresetBar> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [safe] (const juce::FileChooser& fc)
+                          {
+                              if (safe == nullptr || fc.getResult() == juce::File())
+                                  return;
+                              const auto file = fc.getResult().withFileExtension (PresetManager::bankExtension);
+                              const int count = safe->presets.exportBank (file);
+                              notice (*safe, count < 0 ? juce::String ("The presets could not be exported.")
+                                                       : "Exported " + juce::String (count) + (count == 1 ? " preset" : " presets")
+                                                             + " to:\n" + file.getFullPathName());
+                          });
+}
+
+void PresetBar::importPresets()
+{
+    const auto start = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    chooser = std::make_unique<juce::FileChooser> ("Import presets", start,
+                                                   juce::String ("*") + PresetManager::bankExtension + ";*" + PresetManager::extension);
+    juce::Component::SafePointer<PresetBar> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [safe] (const juce::FileChooser& fc)
+                          {
+                              if (safe == nullptr || fc.getResult() == juce::File())
+                                  return;
+                              const auto file = fc.getResult();
+                              const auto names = safe->presets.readBankNames (file);
+                              if (names.isEmpty())
+                              {
+                                  notice (*safe, "This file does not contain any Air EQ presets.");
+                                  return;
+                              }
+                              safe->askImportMode (file, names);
+                          });
+}
+
+void PresetBar::askImportMode (const juce::File& file, const juce::StringArray& names)
+{
+    const auto existing = presets.getUserNames();
+    int clashes = 0;
+    for (auto& n : names)
+        if (existing.contains (n))
+            ++clashes;
+
+    if (clashes == 0)
+    {
+        runImport (file, PresetManager::ImportMode::keepBoth);
+        return;
+    }
+
+    auto* top = getTopLevelComponent();
+    auto* w = new juce::AlertWindow ({}, juce::String (clashes) + (clashes == 1 ? " preset in this file has" : " presets in this file have")
+                                              + " the same name as one you already have. What should happen to "
+                                              + (clashes == 1 ? "it?" : "them?"),
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addButton ("Replace", 1);
+    w->addButton ("Keep both", 2, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Skip them", 3);
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    top->addAndMakeVisible (w);
+    w->setCentrePosition (top->getLocalBounds().getCentre());
+
+    juce::Component::SafePointer<PresetBar> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, file] (int result)
+    {
+        if (safe == nullptr || result == 0)
+            return;
+        safe->runImport (file, result == 1 ? PresetManager::ImportMode::replace
+                                           : result == 2 ? PresetManager::ImportMode::keepBoth
+                                                         : PresetManager::ImportMode::skipExisting);
+    }), true);
+}
+
+void PresetBar::runImport (const juce::File& file, PresetManager::ImportMode mode)
+{
+    const auto r = presets.importBank (file, mode);
+    juce::String msg = "Imported " + juce::String (r.added + r.replaced) + (r.added + r.replaced == 1 ? " preset" : " presets");
+    if (r.replaced > 0) msg << " (" << r.replaced << " replaced)";
+    if (r.skipped > 0) msg << ", " << r.skipped << " skipped";
+    notice (*this, msg + ".");
 }

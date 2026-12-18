@@ -322,6 +322,57 @@ int main (int argc, char** argv)
 
         check (pm.deleteUser ("Vocal 2") && pm.getUserNames().isEmpty(), "presets: delete", 1);
 
+        // Backup: export all user presets, wipe them, import them back
+        {
+            pm.resetAll();
+            set (p, params::bandId (1, "gain"), -4.0f);
+            pm.saveUser ("Backup A");
+            set (p, params::bandId (1, "gain"), 5.0f);
+            pm.saveUser ("Backup B");
+
+            auto bank = dir.getChildFile ("backup.aireqbank");
+            check (pm.exportBank (bank) == 2 && bank.existsAsFile(), "backup: export writes one file with 2 presets", 2);
+            check (pm.readBankNames (bank).size() == 2, "backup: bank lists its 2 presets", 2);
+
+            pm.deleteUser ("Backup A");
+            pm.deleteUser ("Backup B");
+            check (pm.getUserNames().isEmpty(), "backup: presets removed before import", 0);
+
+            auto r = pm.importBank (bank, PresetManager::ImportMode::keepBoth);
+            check (r.added == 2 && pm.getUserNames().size() == 2, "backup: import restores both presets", r.added);
+            pm.resetAll();
+            pm.loadUser ("Backup A");
+            const float ga = p.apvts.getRawParameterValue (params::bandId (1, "gain"))->load();
+            pm.loadUser ("Backup B");
+            const float gb = p.apvts.getRawParameterValue (params::bandId (1, "gain"))->load();
+            check (std::abs (ga + 4.0f) < 0.01f && std::abs (gb - 5.0f) < 0.01f, "backup: imported presets keep their values (gain dB)", gb);
+
+            r = pm.importBank (bank, PresetManager::ImportMode::keepBoth);
+            check (r.added == 2 && pm.getUserNames().size() == 4 && pm.getUserNames().contains ("Backup A (2)"),
+                   "backup: keep both renames clashes to 'Name (2)'", pm.getUserNames().size());
+            r = pm.importBank (bank, PresetManager::ImportMode::skipExisting);
+            check (r.skipped == 2 && pm.getUserNames().size() == 4, "backup: skip leaves existing presets alone", r.skipped);
+            r = pm.importBank (bank, PresetManager::ImportMode::replace);
+            check (r.replaced == 2 && pm.getUserNames().size() == 4, "backup: replace overwrites in place", r.replaced);
+
+            // A single preset file is importable too; garbage is rejected
+            auto single = dir.getChildFile ("Backup A.aireqpreset");
+            auto copy = dir.getChildFile ("elsewhere").getChildFile ("Shared Preset.aireqpreset");
+            copy.getParentDirectory().createDirectory();
+            single.copyFileTo (copy);
+            check (pm.readBankNames (copy).contains ("Shared Preset"), "backup: single preset file is recognised", 1);
+            pm.importBank (copy, PresetManager::ImportMode::keepBoth);
+            check (pm.getUserNames().contains ("Shared Preset"), "backup: single preset file imports", 1);
+
+            auto junk = dir.getChildFile ("junk.aireqbank");
+            junk.replaceWithText ("this is not xml");
+            check (pm.readBankNames (junk).isEmpty() && pm.importBank (junk, PresetManager::ImportMode::keepBoth).added == 0,
+                   "backup: invalid file is rejected", 0);
+
+            for (auto& n : pm.getUserNames())
+                pm.deleteUser (n);
+        }
+
         // Undo / redo
         pm.resetAll();
         auto before = pm.captureValues();

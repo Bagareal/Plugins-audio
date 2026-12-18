@@ -40,6 +40,16 @@ public:
 
     static juce::String sanitiseName (const juce::String& name);
 
+    // Backup: all user presets in one file (extension below). A single .aireqpreset file
+    // can be imported too.
+    static constexpr const char* bankExtension = ".aireqbank";
+    enum class ImportMode { replace, keepBoth, skipExisting };
+    struct ImportResult { int added = 0, replaced = 0, skipped = 0; };
+
+    int exportBank (const juce::File& file) const;                  // number of presets written, -1 on error
+    juce::StringArray readBankNames (const juce::File& file) const; // empty if not a valid file
+    ImportResult importBank (const juce::File& file, ImportMode mode);
+
 private:
     struct Factory
     {

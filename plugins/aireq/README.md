@@ -19,7 +19,7 @@ Runs on macOS, Windows and Linux.
 - Air saturation: isolates the highs above a chosen frequency (4th-order Linkwitz-Riley high pass),
   drives them through a waveshaper at 2x oversampling and adds only the generated harmonics back.
   Characters: Tape and Soft (odd harmonics), Tube (odd and even harmonics). Tone and Mix controls
-- Presets: factory presets plus your own (save, rename, delete), previous/next buttons
+- Presets: factory presets plus your own (save, rename, delete), previous/next buttons, backup of all your presets in one file (export/import)
 - Reset: everything, one band, or the air saturation only
 - Undo/redo, spectrum analyzer, draggable nodes, output gain
 - Latency: 49 samples at 48 kHz (oversampling filters), reported to the host so it is compensated
@@ -173,6 +173,9 @@ load the previous or next preset. A `*` after the name means the settings were c
 - **Save**: overwrites your preset; on a factory preset it asks for a name.
 - **Save as, Rename, Delete**: in the preset list menu.
 - **Open preset folder**: shows the files. Presets are plain files: copy them to another computer to share them.
+- **Export all my presets (backup)**: saves all your presets in one `.aireqbank` file. Keep it on an external drive or in a cloud folder.
+- **Import presets**: reads a `.aireqbank` backup (or a single `.aireqpreset` file). If a preset with the same name already
+  exists you choose: Replace, Keep both (the new one gets "(2)" after its name) or Skip.
 
 | System | Preset folder |
 | --- | --- |

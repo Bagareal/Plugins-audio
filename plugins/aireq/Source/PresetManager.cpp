@@ -282,3 +282,102 @@ void PresetManager::loadNext (int direction)
     else
         loadUser (userNames[next - factoryNames.size()]);
 }
+
+//==============================================================================
+// Backup and restore. Bank file layout:
+//   <AirEQBank format="1"><Preset name="My Vocal"><{state tag} .../></Preset> ...</AirEQBank>
+namespace
+{
+const char* const bankTag = "AirEQBank";
+
+// Returns the (name, state element) pairs of a bank file or of a single preset file.
+std::vector<std::pair<juce::String, std::unique_ptr<juce::XmlElement>>>
+    readPresets (const juce::File& file, const juce::String& stateTag)
+{
+    std::vector<std::pair<juce::String, std::unique_ptr<juce::XmlElement>>> out;
+    const auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr)
+        return out;
+
+    if (xml->hasTagName (bankTag))
+    {
+        for (auto* preset : xml->getChildWithTagNameIterator ("Preset"))
+        {
+            const auto name = PresetManager::sanitiseName (preset->getStringAttribute ("name"));
+            auto* state = preset->getFirstChildElement();
+            if (name.isNotEmpty() && state != nullptr && state->hasTagName (stateTag))
+                out.emplace_back (name, std::make_unique<juce::XmlElement> (*state));
+        }
+    }
+    else if (xml->hasTagName (stateTag))
+    {
+        const auto name = PresetManager::sanitiseName (file.getFileNameWithoutExtension());
+        if (name.isNotEmpty())
+            out.emplace_back (name, std::make_unique<juce::XmlElement> (*xml));
+    }
+    return out;
+}
+} // namespace
+
+int PresetManager::exportBank (const juce::File& file) const
+{
+    juce::XmlElement bank (bankTag);
+    bank.setAttribute ("format", 1);
+
+    int count = 0;
+    for (auto& name : getUserNames())
+    {
+        const auto xml = juce::XmlDocument::parse (fileFor (name));
+        if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+            continue;
+
+        auto* preset = bank.createNewChildElement ("Preset");
+        preset->setAttribute ("name", name);
+        preset->addChildElement (new juce::XmlElement (*xml));
+        ++count;
+    }
+
+    if (count == 0 || ! file.getParentDirectory().createDirectory() || ! bank.writeTo (file))
+        return -1;
+    return count;
+}
+
+juce::StringArray PresetManager::readBankNames (const juce::File& file) const
+{
+    juce::StringArray names;
+    for (auto& entry : readPresets (file, apvts.state.getType().toString()))
+        names.add (entry.first);
+    return names;
+}
+
+PresetManager::ImportResult PresetManager::importBank (const juce::File& file, ImportMode mode)
+{
+    ImportResult result;
+    if (! directory.createDirectory())
+        return result;
+
+    for (auto& [name, state] : readPresets (file, apvts.state.getType().toString()))
+    {
+        auto target = name;
+        const bool exists = fileFor (target).existsAsFile();
+
+        if (exists && mode == ImportMode::skipExisting)
+        {
+            ++result.skipped;
+            continue;
+        }
+
+        if (exists && mode == ImportMode::keepBoth)
+        {
+            for (int n = 2; fileFor (target).existsAsFile(); ++n)
+                target = name + " (" + juce::String (n) + ")";
+        }
+
+        if (state->writeTo (fileFor (target)))
+        {
+            if (exists && mode == ImportMode::replace) ++result.replaced;
+            else ++result.added;
+        }
+    }
+    return result;
+}
