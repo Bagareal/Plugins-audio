@@ -5,7 +5,7 @@ AirEqAudioProcessor::AirEqAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
-                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false)),
+                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)), // enabled by default, as in the JUCE NoiseGate example: Logic only offers its Side Chain menu that way
       apvts (*this, nullptr, "AirEQ", params::createLayout())
 {
     for (int b = 0; b < params::numBands; ++b)
