@@ -35,11 +35,15 @@ for item in items:
 with open(path, "wb") as f:
     plistlib.dump(items, f)
 PY
-    local extra=()
-    if [ -n "$scripts" ]; then extra=(--scripts "$scripts"); fi
-    pkgbuild --root "$root" --component-plist "$WORK/$name.plist" \
-             --identifier "com.bagareal.aireq.$name" --version "$VERSION" \
-             --install-location "$location" "${extra[@]}" "$WORK/pkgs/$name.pkg"
+    if [ -n "$scripts" ]; then
+        pkgbuild --root "$root" --component-plist "$WORK/$name.plist" \
+                 --identifier "com.bagareal.aireq.$name" --version "$VERSION" \
+                 --install-location "$location" --scripts "$scripts" "$WORK/pkgs/$name.pkg"
+    else
+        pkgbuild --root "$root" --component-plist "$WORK/$name.plist" \
+                 --identifier "com.bagareal.aireq.$name" --version "$VERSION" \
+                 --install-location "$location" "$WORK/pkgs/$name.pkg"
+    fi
 }
 
 make_pkg au   "$WORK/au"   "/Library/Audio/Plug-Ins/Components" "$HERE/scripts"
