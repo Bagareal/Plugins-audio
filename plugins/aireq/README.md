@@ -236,18 +236,10 @@ stability with extreme settings, state save/restore, presets and undo/redo.
 ### Making a release
 
 Every push to `main` is built and tested on macOS, Windows and Linux by GitHub Actions
-(`.github/workflows/build.yml`). To publish a new version:
-
-1. Change `AIREQ_VERSION` in `CMakeLists.txt`, for example to `0.3.0`, and commit.
-2. Push a tag with the same version:
-
-```bash
-git tag v0.3.0
-git push origin v0.3.0
-```
-
-GitHub builds the three installers and creates the release with them on the
-[Releases page](https://github.com/Bagareal/Air-EQ/releases).
+(`.github/workflows/build.yml`). To publish a new version, change `AIREQ_VERSION` in `CMakeLists.txt`
+(for example to `0.3.0`) and push to `main`. When the builds pass, GitHub creates the release `v0.3.0`
+with the three installers on the [Releases page](https://github.com/Bagareal/Air-EQ/releases).
+Pushes that do not change the version are built and tested, without a new release.
 
 ## Not implemented yet
 
