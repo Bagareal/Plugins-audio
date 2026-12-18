@@ -38,6 +38,12 @@ public:
     std::vector<float> captureValues() const;
     void applyValues (const std::vector<float>& values);
 
+    // A/B compare: two complete plug-in states (parameters + preset name). Kept while the plug-in
+    // instance lives; switching never creates an undo step.
+    int getActiveSlot() const noexcept { return activeSlot; }   // 0 = A, 1 = B
+    void switchAB();
+    void copyToOtherSlot();                                      // current state -> the slot that is not active
+
     static juce::String sanitiseName (const juce::String& name);
 
     // Backup: all user presets in one file (extension below). A single .aireqpreset file
@@ -66,4 +72,9 @@ private:
     std::vector<Factory> factory;
     juce::File directory;
     std::vector<float> cleanValues;
+
+    struct Slot { bool used = false; std::vector<float> values, clean; juce::String name; bool isUser = false; };
+    Slot slots[2];
+    int activeSlot = 0;
+    Slot snapshotNow() const;
 };

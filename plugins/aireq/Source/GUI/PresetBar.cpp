@@ -33,6 +33,16 @@ static juce::Path iconPath (IconButton::Icon icon, juce::Rectangle<float> r)
             p.addCentredArc (c.x, c.y, rad, rad, 0.0f, -0.55f, 4.15f, true);
             break;
         }
+        case IconButton::Icon::undo:
+        case IconButton::Icon::redo:
+        {
+            const auto c = r.getCentre();
+            const float rad = w * 0.36f;
+            p.addCentredArc (c.x, c.y + h * 0.04f, rad, rad, 0.0f, -0.9f, 2.5f, true);
+            if (icon == IconButton::Icon::redo)
+                p.applyTransform (juce::AffineTransform::scale (-1.0f, 1.0f, c.x, c.y));
+            break;
+        }
         case IconButton::Icon::none:
         case IconButton::Icon::label:
         default: break;
@@ -45,16 +55,20 @@ static juce::Path iconPath (IconButton::Icon icon, juce::Rectangle<float> r)
 static juce::Path iconHead (IconButton::Icon icon, juce::Rectangle<float> r)
 {
     juce::Path head;
-    if (icon != IconButton::Icon::reset)
+    if (icon != IconButton::Icon::reset && icon != IconButton::Icon::undo && icon != IconButton::Icon::redo)
         return head;
 
-    const auto c = r.getCentre();
-    const float rad = r.getWidth() * 0.36f, a = -0.55f;
+    const bool curl = icon != IconButton::Icon::reset;
+    auto c = r.getCentre();
+    if (curl) c.y += r.getHeight() * 0.04f;
+    const float rad = r.getWidth() * 0.36f, a = curl ? -0.9f : -0.55f;
     const juce::Point<float> pos (c.x + rad * std::sin (a), c.y - rad * std::cos (a));
     const juce::Point<float> along (-std::cos (a), -std::sin (a)); // counter-clockwise tangent
     const juce::Point<float> out (std::sin (a), -std::cos (a));    // radial, away from the centre
     const float len = r.getWidth() * 0.34f, half = r.getWidth() * 0.24f;
     head.addTriangle (pos + along * len, pos + out * half, pos - out * half);
+    if (icon == IconButton::Icon::redo)
+        head.applyTransform (juce::AffineTransform::scale (-1.0f, 1.0f, r.getCentreX(), r.getCentreY()));
     return head;
 }
 
@@ -71,8 +85,27 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.drawRoundedRectangle (area, 6.0f, 1.0f);
     }
 
-    const auto fg = primary ? theme::background : (getButtonText().isEmpty() ? theme::textDim : theme::text);
+    auto fg = primary ? theme::background : (getButtonText().isEmpty() ? theme::textDim : theme::text);
+    if (! isEnabled())
+        fg = fg.withAlpha (0.3f);
     auto content = getLocalBounds().reduced (10, 0);
+
+    if (icon == Icon::label && activeLetter >= 0) // "A/B" with the active letter highlighted
+    {
+        g.setFont (theme::font (13.0f, true));
+        const float tw = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "A/B");
+        const float aw = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "A");
+        const float slashW = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "/");
+        float x = ((float) getWidth() - tw) * 0.5f;
+        const int h = getHeight();
+        g.setColour (activeLetter == 0 ? theme::accent : theme::textDim);
+        g.drawText ("A", juce::Rectangle<float> (x, 0.0f, aw + 2.0f, (float) h), juce::Justification::centredLeft);
+        g.setColour (theme::textDim);
+        g.drawText ("/", juce::Rectangle<float> (x + aw, 0.0f, slashW + 2.0f, (float) h), juce::Justification::centredLeft);
+        g.setColour (activeLetter == 1 ? theme::accent : theme::textDim);
+        g.drawText ("B", juce::Rectangle<float> (x + aw + slashW, 0.0f, tw, (float) h), juce::Justification::centredLeft);
+        return;
+    }
 
     if (icon == Icon::label) // plain centred text (dialog buttons)
     {
@@ -134,13 +167,28 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 PresetBar::PresetBar (AirEqAudioProcessor& p, std::function<void()> before)
     : processor (p), presets (p.presets), beforeChange (std::move (before))
 {
-    for (auto* b : { &prevButton, &nameButton, &nextButton, &saveButton, &resetButton })
+    for (auto* b : { &undoButton, &redoButton, &abButton, &copyButton, &prevButton, &nameButton, &nextButton, &saveButton, &resetButton })
         addAndMakeVisible (b);
 
     prevButton.setTooltip ("Previous preset");
     nextButton.setTooltip ("Next preset");
     saveButton.setTooltip ("Save the current settings as a preset");
     resetButton.setTooltip ("Reset everything to default");
+
+    undoButton.setTooltip ("Undo (Cmd/Ctrl+Z)");
+    redoButton.setTooltip ("Redo (Cmd/Ctrl+Shift+Z)");
+    abButton.setTooltip ("The A/B button switches between two plug-in states: A and B. Using this, you can quickly compare "
+                         "between two different states of the plug-in without having to save a preset.");
+    copyButton.setTooltip ("Copy the current state to the other slot (A to B or B to A)");
+
+    undoButton.onClick = [this] { if (processor.undo() && afterStateJump) afterStateJump(); };
+    redoButton.onClick = [this] { if (processor.redo() && afterStateJump) afterStateJump(); };
+    abButton.onClick = [this]
+    {
+        presets.switchAB();
+        if (afterStateJump) afterStateJump();
+    };
+    copyButton.onClick = [this] { presets.copyToOtherSlot(); refresh(); };
 
     prevButton.onClick = [this] { beforeChange(); presets.loadNext (-1); refresh(); };
     nextButton.onClick = [this] { beforeChange(); presets.loadNext (1); refresh(); };
@@ -153,6 +201,10 @@ PresetBar::PresetBar (AirEqAudioProcessor& p, std::function<void()> before)
 
 void PresetBar::refresh()
 {
+    undoButton.setEnabled (processor.canUndo());
+    redoButton.setEnabled (processor.canRedo());
+    abButton.setActiveLetter (presets.getActiveSlot());
+
     const auto name = presets.getCurrentName();
     const bool dirty = presets.isDirty();
     if (name == shownName && dirty == shownDirty)
@@ -169,15 +221,23 @@ void PresetBar::paint (juce::Graphics&) {}
 void PresetBar::resized()
 {
     auto r = getLocalBounds();
+    undoButton.setBounds (r.removeFromLeft (30));
+    r.removeFromLeft (4);
+    redoButton.setBounds (r.removeFromLeft (30));
+    r.removeFromLeft (10);
+    abButton.setBounds (r.removeFromLeft (46));
+    r.removeFromLeft (4);
+    copyButton.setBounds (r.removeFromLeft (54));
+    r.removeFromLeft (12);
     prevButton.setBounds (r.removeFromLeft (30));
     r.removeFromLeft (6);
-    nameButton.setBounds (r.removeFromLeft (240));
+    nameButton.setBounds (r.removeFromLeft (170));
     r.removeFromLeft (6);
     nextButton.setBounds (r.removeFromLeft (30));
     r.removeFromLeft (12);
-    saveButton.setBounds (r.removeFromLeft (80));
+    saveButton.setBounds (r.removeFromLeft (70));
     r.removeFromLeft (6);
-    resetButton.setBounds (r.removeFromLeft (86));
+    resetButton.setBounds (r.removeFromLeft (76));
 }
 
 void PresetBar::showMenu()

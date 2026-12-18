@@ -8,6 +8,7 @@ AirEqAudioProcessorEditor::AirEqAudioProcessorEditor (AirEqAudioProcessor& p)
 
     display.onSelect = [this] (int b) { selectBand (b); };
     display.onUserEdit = [this] { markUserEdit(); };
+    presetBar.afterStateJump = [this] { afterUndoRedo(); };
     table.onSelect = [this] (int b) { selectBand (b); };
     bandPanel.beforeReset = [this] { markUserEdit(); };
     airPanel.beforeReset = [this] { markUserEdit(); };
@@ -137,7 +138,7 @@ void AirEqAudioProcessorEditor::paint (juce::Graphics& g)
 
 void AirEqAudioProcessorEditor::resized()
 {
-    presetBar.setBounds ((getWidth() - PresetBar::preferredWidth) / 2 - 20, 13, PresetBar::preferredWidth, 30);
+    presetBar.setBounds (262, 13, PresetBar::preferredWidth, 30);
     output.setBounds (getWidth() - 180, 2, 170, 52);
     updateButton.setBounds (getWidth() - 180 - 12 - UpdateButton::preferredWidth, 13, UpdateButton::preferredWidth, 30);
     table.setBounds (16, 72, 304, 400);

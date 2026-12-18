@@ -72,7 +72,7 @@ private:
 
     juce::Label title;
     IconButton resetButton { {}, IconButton::Icon::reset };
-    juce::ToggleButton onButton { "On" }, dynButton { "Dynamic" };
+    juce::ToggleButton onButton { "On" }, dynButton { "Dynamic" }, scButton { "Sidechain" };
     juce::ComboBox typeBox, slopeBox, placeBox;
     Knob freq { "Freq", theme::accent }, gain { "Gain", theme::accent }, q { "Q", theme::accent };
     Knob thresh { "Thresh", theme::dynamic }, range { "Range", theme::dynamic },
@@ -80,7 +80,7 @@ private:
 
     using ButtonAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using ComboAtt = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
-    std::unique_ptr<ButtonAtt> onAtt, dynAtt;
+    std::unique_ptr<ButtonAtt> scAtt, dynAtt;
     std::unique_ptr<ComboAtt> typeAtt, slopeAtt, placeAtt;
 };
 

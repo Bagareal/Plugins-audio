@@ -8,14 +8,18 @@
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { none, left, right, save, reset, label };
+    enum class Icon { none, left, right, save, reset, undo, redo, label };
 
     IconButton (const juce::String& label, Icon icon, bool primary = false);
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
+    // Label buttons only: draw "A/B" with the active letter (0 = A, 1 = B) in the accent colour.
+    void setActiveLetter (int letter) { if (letter != activeLetter) { activeLetter = letter; repaint(); } }
+
 private:
     Icon icon;
     bool primary;
+    int activeLetter = -1;
 };
 
 // Preset browser: previous / name (menu) / next / Save / Reset.
@@ -28,7 +32,9 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
 
-    static constexpr int preferredWidth = 500;
+    static constexpr int preferredWidth = 596;
+
+    std::function<void()> afterStateJump; // undo / redo / A-B switch changed the parameters: editor re-syncs its undo bookkeeping
 
 private:
     void showMenu();
@@ -49,6 +55,8 @@ private:
 
     IconButton prevButton { {}, IconButton::Icon::left }, nextButton { {}, IconButton::Icon::right };
     IconButton nameButton { {}, IconButton::Icon::none };
+    IconButton undoButton { {}, IconButton::Icon::undo }, redoButton { {}, IconButton::Icon::redo };
+    IconButton abButton { "A/B", IconButton::Icon::label }, copyButton { "Copy", IconButton::Icon::label };
     IconButton saveButton { "Save", IconButton::Icon::save, true }, resetButton { "Reset", IconButton::Icon::reset };
 
     std::unique_ptr<juce::FileChooser> chooser; // kept alive while the dialog is open

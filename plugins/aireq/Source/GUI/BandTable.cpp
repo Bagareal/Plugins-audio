@@ -45,7 +45,7 @@ void BandTable::paint (juce::Graphics& g)
             g.fillRoundedRectangle (row.toFloat(), 6.0f);
         }
 
-        const float alpha = s.on ? 1.0f : 0.35f;
+        const float alpha = s.running() ? 1.0f : (s.on ? 0.55f : 0.35f);
 
         g.setColour (colour.withAlpha (alpha));
         g.fillEllipse ((float) row.getX() + 8.0f, (float) row.getCentreY() - 9.0f, 18.0f, 18.0f);
@@ -78,7 +78,7 @@ void BandTable::paint (juce::Graphics& g)
 
     g.setColour (theme::textFaint);
     g.setFont (theme::font (11.0f));
-    g.drawText ("Double-click a row or the graph to add or remove a band",
+    g.drawText ("Double-click a row to add or bypass a band",
                 getLocalBounds().removeFromBottom (34).reduced (14, 0), juce::Justification::centredLeft);
 }
 
@@ -94,10 +94,21 @@ void BandTable::mouseDoubleClick (const juce::MouseEvent& e)
     const int b = rowAt (e.getPosition());
     if (b < 0)
         return;
-    if (auto* p = processor.apvts.getParameter (params::bandId (b, "on")))
+    auto set = [this, b] (const char* name, float v)
     {
-        p->beginChangeGesture();
-        p->setValueNotifyingHost (p->getValue() > 0.5f ? 0.0f : 1.0f);
-        p->endChangeGesture();
+        if (auto* p = processor.apvts.getParameter (params::bandId (b, name)))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (v);
+            p->endChangeGesture();
+        }
+    };
+    const auto s = processor.readBandSettings (b);
+    if (! s.on)
+    {
+        set ("act", 1.0f);
+        set ("on", 1.0f);
     }
+    else
+        set ("act", s.act ? 0.0f : 1.0f); // bypass, do not delete
 }

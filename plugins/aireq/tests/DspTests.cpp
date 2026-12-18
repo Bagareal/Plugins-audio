@@ -68,6 +68,39 @@ double runSine (AirEqAudioProcessor& p, double freq, float ampL, float ampR, dou
 
 double sineRmsDb (float amp) { return 20.0 * std::log10 (amp / std::sqrt (2.0)); }
 
+
+// Main input: 1 kHz at mainAmp (both channels). Sidechain input (if the bus is enabled): 1 kHz at scAmp.
+// Returns the output level in dB relative to the main input level.
+double runWithSidechain (AirEqAudioProcessor& p, float mainAmp, float scAmp, bool enableBus)
+{
+    if (auto* bus = p.getBus (true, 1))
+    {
+        if (enableBus) { bus->setCurrentLayout (juce::AudioChannelSet::stereo()); bus->enable (true); }
+        else bus->enable (false);
+    }
+    p.prepareToPlay (fs, block);
+    const int numCh = p.getTotalNumInputChannels();
+    juce::AudioBuffer<float> buf (std::max (numCh, 2), block);
+    juce::MidiBuffer midi;
+    const int total = (int) (2.0 * fs);
+    double sum = 0.0; int count = 0; double phase = 0.0;
+    const double inc = 2.0 * juce::MathConstants<double>::pi * 1000.0 / fs;
+    for (int pos = 0; pos < total; pos += block)
+    {
+        for (int i = 0; i < block; ++i)
+        {
+            const float sn = (float) std::sin (phase);
+            phase += inc;
+            for (int c = 0; c < buf.getNumChannels(); ++c)
+                buf.setSample (c, i, sn * (c < 2 ? mainAmp : scAmp));
+        }
+        p.processBlock (buf, midi);
+        for (int i = 0; i < block; ++i)
+            if (pos + i >= total - (int) fs) { sum += (double) buf.getSample (0, i) * buf.getSample (0, i); ++count; }
+    }
+    return 10.0 * std::log10 (sum / count + 1e-30) - sineRmsDb (mainAmp);
+}
+
 // Level of one frequency in a signal (Goertzel), in dB relative to a full-scale sine.
 double toneLevelDb (const std::vector<float>& x, double freq)
 {
@@ -209,6 +242,53 @@ int main (int argc, char** argv)
         check (std::abs (quiet) < 0.3, "dynamic: quiet 1 kHz (-50 dBFS) unchanged (dB)", quiet);
         const double other = runSine (p, 100.0, 0.5f, 0.5f) - sineRmsDb (0.5f);
         check (std::abs (other) < 1.0, "dynamic: loud 100 Hz outside band unchanged (dB)", other);
+    }
+
+    // 4b. Bypass: a bypassed band keeps its settings but does nothing
+    resetAll (p);
+    set (p, params::bandId (2, "on"), 1); set (p, params::bandId (2, "type"), params::Bell);
+    set (p, params::bandId (2, "freq"), 1000); set (p, params::bandId (2, "gain"), 9); set (p, params::bandId (2, "q"), 1);
+    {
+        const double on = runSine (p, 1000.0, 0.1f, 0.1f) - sineRmsDb (0.1f);
+        check (std::abs (on - 9.0) < 0.5, "bypass test: active +9 dB band (dB)", on);
+        set (p, params::bandId (2, "act"), 0);
+        const double off = runSine (p, 1000.0, 0.1f, 0.1f) - sineRmsDb (0.1f);
+        check (std::abs (off) < 0.05, "bypass: bypassed band does nothing (dB)", off);
+        check (p.readBandSettings (2).on && ! p.readBandSettings (2).act, "bypass: band still exists", 0);
+    }
+
+    // 4c. Sidechain: dynamics follow the sidechain input when "sc" is on
+    resetAll (p);
+    set (p, params::bandId (3, "on"), 1); set (p, params::bandId (3, "type"), params::Bell);
+    set (p, params::bandId (3, "freq"), 1000); set (p, params::bandId (3, "gain"), 0); set (p, params::bandId (3, "q"), 1);
+    set (p, params::bandId (3, "dyn"), 1); set (p, params::bandId (3, "thresh"), -30); set (p, params::bandId (3, "range"), -12);
+    {
+        set (p, params::bandId (3, "sc"), 0);
+        const double own = runWithSidechain (p, 0.003f, 0.5f, true);
+        check (std::abs (own) < 0.4, "sidechain off: quiet main, loud sidechain, band stays open (dB)", own);
+        set (p, params::bandId (3, "sc"), 1);
+        const double ducked = runWithSidechain (p, 0.003f, 0.5f, true);
+        check (ducked < -8.0 && ducked > -12.6, "sidechain on: loud sidechain reduces the quiet main (dB)", ducked);
+        const double silent = runWithSidechain (p, 0.003f, 0.0f, true);
+        check (std::abs (silent) < 0.4, "sidechain on, silent sidechain: band stays open (dB)", silent);
+        const double fallback = runWithSidechain (p, 0.5f, 0.0f, false);
+        check (fallback < -8.0, "sidechain on but no bus connected: band uses its own signal (dB)", fallback);
+    }
+
+    // 4d. A/B compare
+    resetAll (p);
+    set (p, params::bandId (4, "on"), 1); set (p, params::bandId (4, "gain"), 5);
+    {
+        auto& pm = p.presets;
+        pm.switchAB();                      // to B (first visit: same as A)
+        set (p, params::bandId (4, "gain"), -6);
+        pm.switchAB();                      // back to A
+        check (std::abs (p.apvts.getRawParameterValue (params::bandId (4, "gain"))->load() - 5.0f) < 0.01f, "A/B: A kept its value", 0);
+        pm.switchAB();                      // B again
+        check (std::abs (p.apvts.getRawParameterValue (params::bandId (4, "gain"))->load() + 6.0f) < 0.01f, "A/B: B kept its value", 0);
+        pm.copyToOtherSlot();
+        pm.switchAB();
+        check (std::abs (p.apvts.getRawParameterValue (params::bandId (4, "gain"))->load() + 6.0f) < 0.01f, "A/B: copy B to A", 0);
     }
 
     // 5. Mid/Side: a band on Side does nothing to a mono (L = R) signal

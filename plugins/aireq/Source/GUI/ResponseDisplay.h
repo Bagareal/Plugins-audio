@@ -65,7 +65,8 @@ private:
     enum class Drag { none, node, air } dragMode = Drag::none;
     int dragBand = -1;
     juce::Point<float> lastDragPos, dragNodePos; // Shift = fine: mouse moves are scaled down
-    void showNodeMenu (int band);
+    void showNodeMenu (int band, juce::Rectangle<int> screenTarget);
+    int pendingMenuBand = -1;
     BandPopup popup;
 
     // Analyzer

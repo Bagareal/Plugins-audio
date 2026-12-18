@@ -107,6 +107,29 @@ BandPanel::BandPanel (AirEqAudioProcessor& p) : processor (p)
     dynButton.setColour (juce::ToggleButton::tickColourId, theme::dynamic);
     addAndMakeVisible (onButton);
     addAndMakeVisible (dynButton);
+    scButton.setColour (juce::ToggleButton::tickColourId, theme::dynamic);
+    scButton.setTooltip ("Detect this band's dynamics from the sidechain input instead of its own signal. "
+                         "Choose the source track in the host (in Logic: the Side Chain menu in the plugin header).");
+    addAndMakeVisible (scButton);
+
+    // "On" shows whether the band is running. Clicking it bypasses / enables the band; it never deletes it.
+    onButton.setTooltip ("Bypass or enable this band");
+    onButton.onClick = [this]
+    {
+        if (beforeReset) beforeReset();
+        const auto s = processor.readBandSettings (currentBand);
+        auto set = [this] (const char* name, float v)
+        {
+            if (auto* par = processor.apvts.getParameter (params::bandId (currentBand, name)))
+            {
+                par->beginChangeGesture();
+                par->setValueNotifyingHost (v);
+                par->endChangeGesture();
+            }
+        };
+        if (! s.on) { set ("act", 1.0f); set ("on", 1.0f); }
+        else        set ("act", s.act ? 0.0f : 1.0f);
+    };
 
     for (auto* k : { &freq, &gain, &q, &thresh, &range, &attack, &release })
         addAndMakeVisible (k);
@@ -116,7 +139,7 @@ BandPanel::BandPanel (AirEqAudioProcessor& p) : processor (p)
     {
         if (beforeReset) beforeReset();
         juce::StringArray ids;
-        for (auto* n : { "type", "freq", "gain", "q", "slope", "place", "dyn", "thresh", "range", "attack", "release" })
+        for (auto* n : { "type", "freq", "gain", "q", "slope", "place", "dyn", "sc", "act", "thresh", "range", "attack", "release" })
             ids.add (params::bandId (currentBand, n));
         processor.presets.resetParameters (ids);
     };
@@ -134,8 +157,8 @@ void BandPanel::setBand (int band)
     auto& apvts = processor.apvts;
     auto id = [band] (const char* n) { return params::bandId (band, n); };
 
-    onAtt.reset(); dynAtt.reset(); typeAtt.reset(); slopeAtt.reset(); placeAtt.reset();
-    onAtt = std::make_unique<ButtonAtt> (apvts, id ("on"), onButton);
+    scAtt.reset(); dynAtt.reset(); typeAtt.reset(); slopeAtt.reset(); placeAtt.reset();
+    scAtt = std::make_unique<ButtonAtt> (apvts, id ("sc"), scButton);
     dynAtt = std::make_unique<ButtonAtt> (apvts, id ("dyn"), dynButton);
     typeAtt = std::make_unique<ComboAtt> (apvts, id ("type"), typeBox);
     slopeAtt = std::make_unique<ComboAtt> (apvts, id ("slope"), slopeBox);
@@ -172,6 +195,10 @@ void BandPanel::refreshState()
     dynButton.setEnabled (gainType);
     dynButton.setAlpha (gainType ? 1.0f : 0.4f);
 
+    onButton.setToggleState (s.running(), juce::dontSendNotification);
+    scButton.setEnabled (gainType && s.dyn);
+    scButton.setAlpha (gainType && s.dyn ? 1.0f : 0.4f);
+
     const bool dynControls = gainType && s.dyn;
     for (auto* k : { &thresh, &range, &attack, &release })
         k->setEnabledLook (dynControls);
@@ -205,7 +232,8 @@ void BandPanel::resized()
         x += kw + 24;
     }
 
-    dynButton.setBounds (360, 62 - 4, 120, 24);
+    dynButton.setBounds (360, 62 - 4, 110, 24);
+    scButton.setBounds (474, 62 - 4, 110, 24);
     x = 352;
     for (auto* k : { &thresh, &range, &attack, &release })
     {

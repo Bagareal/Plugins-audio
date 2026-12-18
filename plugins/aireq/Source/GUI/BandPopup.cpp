@@ -167,15 +167,20 @@ BandPopup::BandPopup (AirEqAudioProcessor& p) : processor (p)
     closeButton = std::make_unique<IconToggle> (IconToggle::Kind::close);
     typeStrip = std::make_unique<TypeStrip> (*this);
 
-    powerButton->setTooltip ("Band on/off");
-    closeButton->setTooltip ("Close");
+    powerButton->setTooltip ("Bypass this band (it stays in place, just switched off)");
+    closeButton->setTooltip ("Delete this band");
     powerButton->onClick = [this]
     {
         if (onUserEdit) onUserEdit();
-        setReal ("on", powerButton->getToggleState() ? 0.0f : 1.0f);
+        setReal ("act", powerButton->getToggleState() ? 0.0f : 1.0f);
         refresh();
     };
-    closeButton->onClick = [this] { if (onClose) onClose(); };
+    closeButton->onClick = [this]
+    {
+        if (onUserEdit) onUserEdit();
+        setReal ("on", 0.0f); // delete the band; the display hides the popup
+        if (onClose) onClose();
+    };
 
     styleField (freqField);
     styleField (gainField);
@@ -305,7 +310,7 @@ void BandPopup::refresh()
     auto get = [this] (const char* name) { return processor.apvts.getRawParameterValue (params::bandId (band, name))->load(); };
 
     const int type = (int) get ("type");
-    powerButton->setToggleState (get ("on") > 0.5f, juce::dontSendNotification);
+    powerButton->setToggleState (get ("act") > 0.5f, juce::dontSendNotification);
 
     if (! freqField.isBeingEdited()) freqField.setText (formatFrequency (get ("freq")), juce::dontSendNotification);
     if (! gainField.isBeingEdited()) gainField.setText (juce::String::formatted ("%+.2f dB", (double) get ("gain")), juce::dontSendNotification);

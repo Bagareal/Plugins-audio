@@ -8,7 +8,10 @@ namespace dsp
 {
 struct BandSettings
 {
-    bool on = false;
+    bool on = false;      // the band exists
+    bool act = true;      // not bypassed
+    bool sc = false;      // dynamics detect from the sidechain input
+    bool running() const noexcept { return on && act; }
     int type = params::Bell;
     float freq = 1000.0f, gain = 0.0f, q = 0.707f;
     int slope = 1;
@@ -35,7 +38,7 @@ public:
         freqS.setCurrentAndTargetValue (settings.freq);
         qS.setCurrentAndTargetValue (settings.q);
         gainS.setCurrentAndTargetValue (settings.gain);
-        onS.setCurrentAndTargetValue (settings.on ? 1.0f : 0.0f);
+        onS.setCurrentAndTargetValue (settings.running() ? 1.0f : 0.0f);
         reset();
         updateCoefs();
     }
@@ -63,15 +66,16 @@ public:
         freqS.setTargetValue (s.freq);
         qS.setTargetValue (s.q);
         gainS.setTargetValue (s.gain);
-        onS.setTargetValue (s.on ? 1.0f : 0.0f);
+        onS.setTargetValue (s.running() ? 1.0f : 0.0f);
     }
 
     float getDynamicOffsetDb() const noexcept { return dynOffsetForGui.load(); }
 
-    // ch[0] = Mid (or mono), ch[1] = Side
-    void process (float* const* ch, int numChannels, int numSamples)
+    // ch[0] = Mid (or mono), ch[1] = Side. 'sidechain' (same layout, may be null) is the external
+    // signal used by the dynamics of bands that have "sc" set.
+    void process (float* const* ch, int numChannels, int numSamples, const float* const* sidechain = nullptr)
     {
-        if (! settings.on && ! onS.isSmoothing())
+        if (! settings.running() && ! onS.isSmoothing())
         {
             freqS.setCurrentAndTargetValue (freqS.getTargetValue());
             qS.setCurrentAndTargetValue (qS.getTargetValue());
@@ -101,6 +105,7 @@ public:
 
             if (dynamic)
             {
+                const bool useSc = settings.sc && sidechain != nullptr;
                 const auto det = makeBandPass (fs, juce::jlimit (10.0, fs * 0.49, (double) freqS.getCurrentValue()), qS.getCurrentValue());
                 for (int i = 0; i < len; ++i)
                 {
@@ -108,7 +113,8 @@ public:
                     for (int c = 0; c < 2; ++c)
                         if (active[c])
                         {
-                            const double v = detState[c].process (det, ch[c][start + i]);
+                            const double v = detState[c].process (det, useSc ? (sidechain[c] != nullptr ? sidechain[c][start + i] : 0.0f)
+                                                                           : ch[c][start + i]);
                             level = std::max (level, v * v);
                         }
                     const double coef = level > envelope ? atk : rel;

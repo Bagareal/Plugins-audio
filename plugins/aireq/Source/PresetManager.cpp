@@ -381,3 +381,36 @@ PresetManager::ImportResult PresetManager::importBank (const juce::File& file, I
     }
     return result;
 }
+
+//==============================================================================
+PresetManager::Slot PresetManager::snapshotNow() const
+{
+    Slot s;
+    s.used = true;
+    s.values = captureValues();
+    s.clean = cleanValues;
+    s.name = getCurrentName();
+    s.isUser = isCurrentUserPreset();
+    return s;
+}
+
+void PresetManager::switchAB()
+{
+    slots[activeSlot] = snapshotNow();
+    activeSlot = 1 - activeSlot;
+
+    if (! slots[activeSlot].used)
+        return; // first visit to this slot: it starts as a copy of what is loaded now
+
+    const auto target = slots[activeSlot];
+    applyValues (target.values);
+    apvts.state.setProperty (presetNameId, target.name, nullptr);
+    apvts.state.setProperty (presetIsUserId, target.isUser, nullptr);
+    cleanValues = target.clean;
+}
+
+void PresetManager::copyToOtherSlot()
+{
+    slots[activeSlot] = snapshotNow();
+    slots[1 - activeSlot] = slots[activeSlot];
+}

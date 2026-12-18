@@ -283,12 +283,12 @@ void ResponseDisplay::drawCurves (juce::Graphics& g)
     {
         s[b] = processor.readBandSettings (b);
         dynOffset[b] = (s[b].dyn && params::isGainType (s[b].type)) ? processor.getDynamicOffsetDb (b) : 0.0f;
-        anyOn |= s[b].on;
-        anyDyn |= s[b].on && std::abs (dynOffset[b]) > 0.01f;
+        anyOn |= s[b].running();
+        anyDyn |= s[b].running() && std::abs (dynOffset[b]) > 0.01f;
     }
 
     const auto& sel = s[selected];
-    const bool selDynamic = sel.on && sel.dyn && params::isGainType (sel.type);
+    const bool selDynamic = sel.running() && sel.dyn && params::isGainType (sel.type);
 
     juce::Path total, live, selBand, dynUpper;
     const float zeroY = yForDb (0.0f);
@@ -300,7 +300,7 @@ void ResponseDisplay::drawCurves (juce::Graphics& g)
         double sum = 0.0, liveSum = 0.0, selDb = 0.0, dynSum = 0.0;
         for (int b = 0; b < params::numBands; ++b)
         {
-            if (! s[b].on)
+            if (! s[b].running())
                 continue;
             const double r = bandResponseDb (s[b], f, fs, 0.0f);
             sum += r;
@@ -337,7 +337,7 @@ void ResponseDisplay::drawCurves (juce::Graphics& g)
         {
             double sum = 0.0;
             for (int b = 0; b < params::numBands; ++b)
-                if (s[b].on)
+                if (s[b].running())
                     sum += bandResponseDb (s[b], freqForX (x), fs, 0.0f);
             area.lineTo (x, yForDb ((float) juce::jlimit (-40.0, 40.0, sum)));
         }
@@ -346,7 +346,7 @@ void ResponseDisplay::drawCurves (juce::Graphics& g)
         g.fillPath (area);
     }
 
-    if (sel.on)
+    if (sel.running())
     {
         selBand.lineTo (a.getRight() + 1.0f, zeroY);
         selBand.closeSubPath();
@@ -396,13 +396,13 @@ void ResponseDisplay::drawNodes (juce::Graphics& g)
             g.drawEllipse (pos.x - 15.0f, pos.y - 15.0f, 30.0f, 30.0f, 2.0f);
         }
 
-        g.setColour (colour);
+        g.setColour (s.act ? colour : theme::textDim.withAlpha (0.55f));
         g.fillEllipse (pos.x - 9.0f, pos.y - 9.0f, 18.0f, 18.0f);
         g.setColour (theme::background);
         g.setFont (theme::font (10.0f, true));
         g.drawText (juce::String (b + 1), juce::Rectangle<float> (pos.x - 9.0f, pos.y - 9.0f, 18.0f, 18.0f), juce::Justification::centred);
 
-        if (b == selected && s.dyn && params::isGainType (s.type))
+        if (b == selected && s.act && s.dyn && params::isGainType (s.type))
         {
             g.setColour (theme::dynamic);
             g.setFont (theme::mono (10.0f));
@@ -431,8 +431,10 @@ void ResponseDisplay::mouseDown (const juce::MouseEvent& e)
     const int b = nodeAt (e.position);
     if (b >= 0 && e.mods.isPopupMenu())
     {
+        // The menu opens on mouse-up (see mouseUp): opening it while the button is still down made it
+        // close again as soon as the button was released over its first item.
         if (onSelect) onSelect (b);
-        showNodeMenu (b);
+        pendingMenuBand = b;
         return;
     }
     if (b >= 0)
@@ -480,8 +482,20 @@ void ResponseDisplay::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
-void ResponseDisplay::mouseUp (const juce::MouseEvent&)
+void ResponseDisplay::mouseUp (const juce::MouseEvent& e)
 {
+    if (pendingMenuBand >= 0)
+    {
+        const int band = pendingMenuBand;
+        pendingMenuBand = -1;
+        if (e.mods.isPopupMenu() || e.mouseWasClicked())
+        {
+            const auto mouse = juce::Desktop::getInstance().getMousePosition();
+            showNodeMenu (band, juce::Rectangle<int> (mouse.x + 6, mouse.y + 6, 1, 1));
+        }
+        return;
+    }
+
     if (dragMode == Drag::node)
     {
         endGesture (params::bandId (dragBand, "freq"));
@@ -492,7 +506,7 @@ void ResponseDisplay::mouseUp (const juce::MouseEvent&)
     dragMode = Drag::none;
 }
 
-void ResponseDisplay::showNodeMenu (int band)
+void ResponseDisplay::showNodeMenu (int band, juce::Rectangle<int> screenTarget)
 {
     const auto s = processor.readBandSettings (band);
     juce::PopupMenu menu;
@@ -500,10 +514,11 @@ void ResponseDisplay::showNodeMenu (int band)
         menu.addItem (1 + t, params::typeNames[t], true, s.type == t);
     menu.addSeparator();
     menu.addItem (100, "Reset band");
+    menu.addItem (102, s.act ? "Bypass band" : "Enable band");
     menu.addItem (101, "Remove band");
 
     juce::Component::SafePointer<ResponseDisplay> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, band] (int result)
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (screenTarget).withParentComponent (nullptr), [safe, band] (int result)
     {
         if (safe == nullptr || result <= 0) return;
         if (safe->onUserEdit) safe->onUserEdit();
@@ -517,12 +532,14 @@ void ResponseDisplay::showNodeMenu (int band)
         else if (result == 100)
         {
             juce::StringArray ids;
-            for (auto* n : { "type", "freq", "gain", "q", "slope", "place", "dyn", "thresh", "range", "attack", "release" })
+            for (auto* n : { "type", "freq", "gain", "q", "slope", "place", "dyn", "sc", "act", "thresh", "range", "attack", "release" })
                 ids.add (params::bandId (band, n));
             safe->processor.presets.resetParameters (ids);
         }
         else if (result == 101)
             setOne ("on", 0.0f);
+        else if (result == 102)
+            setOne ("act", safe->processor.readBandSettings (band).act ? 0.0f : 1.0f);
         safe->repaint();
     });
 }
@@ -552,6 +569,7 @@ void ResponseDisplay::mouseDoubleClick (const juce::MouseEvent& e)
         set ("freq", freqForX (e.position.x));
         set ("gain", juce::jlimit (-dbRange, dbRange, dbForY (e.position.y)));
         set ("q", 1.0f);
+        set ("act", 1.0f);
         set ("on", 1.0f);
         if (onSelect) onSelect (i);
         repaint();

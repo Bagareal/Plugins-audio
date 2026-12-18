@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "macOS architectures")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-set(AIREQ_VERSION "0.3.1" CACHE STRING "Plugin version (major.minor.patch)")
+set(AIREQ_VERSION "0.4.0" CACHE STRING "Plugin version (major.minor.patch)")
 
 project(AirEQ VERSION ${AIREQ_VERSION} LANGUAGES C CXX)
 

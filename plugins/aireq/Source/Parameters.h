@@ -79,6 +79,9 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { bandId (b, "range"), 1 }, prefix + "Range", NormalisableRange<float> (-24.0f, 24.0f, 0.1f), -6.0f, dbAttr));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { bandId (b, "attack"), 1 }, prefix + "Attack", logRange (0.1f, 200.0f), 10.0f, msAttr));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { bandId (b, "release"), 1 }, prefix + "Release", logRange (5.0f, 2000.0f), 120.0f, msAttr));
+        // "on" = the band exists (is shown in the graph); "act" = it is not bypassed; "sc" = its dynamics listen to the sidechain input
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, "act"), 2 }, prefix + "Active", true));
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, "sc"), 2 }, prefix + "Sidechain", false));
     }
 
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { airOn, 1 }, "Air On", false));

@@ -47,6 +47,8 @@ public:
     void pushUndoSnapshot (std::vector<float> before);
     bool undo();
     bool redo();
+    bool canUndo() const { return ! undoStack.empty(); }
+    bool canRedo() const { return ! redoStack.empty(); }
 
     // GUI helpers
     double getCurrentSampleRate() const noexcept { return currentSampleRate.load(); }
@@ -65,6 +67,7 @@ private:
         std::atomic<float>* gain {}; std::atomic<float>* q {}; std::atomic<float>* slope {};
         std::atomic<float>* place {}; std::atomic<float>* dyn {}; std::atomic<float>* thresh {};
         std::atomic<float>* range {}; std::atomic<float>* attack {}; std::atomic<float>* release {};
+        std::atomic<float>* act {}; std::atomic<float>* sc {};
     };
 
     std::vector<std::vector<float>> undoStack, redoStack;
@@ -75,6 +78,7 @@ private:
     dsp::AirSaturator air;
     std::atomic<int> reportedLatency { 0 }; // changes when the oversampling setting changes
     juce::SmoothedValue<float> outputGain { 1.0f };
+    juce::AudioBuffer<float> sidechainScratch; // copy of the sidechain input (the detector may run on Mid/Side)
 
     std::atomic<double> currentSampleRate { 44100.0 };
 

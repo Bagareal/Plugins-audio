@@ -4,7 +4,8 @@
 AirEqAudioProcessor::AirEqAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false)),
       apvts (*this, nullptr, "AirEQ", params::createLayout())
 {
     for (int b = 0; b < params::numBands; ++b)
@@ -14,6 +15,7 @@ AirEqAudioProcessor::AirEqAudioProcessor()
         p.on = get ("on"); p.type = get ("type"); p.freq = get ("freq"); p.gain = get ("gain");
         p.q = get ("q"); p.slope = get ("slope"); p.place = get ("place"); p.dyn = get ("dyn");
         p.thresh = get ("thresh"); p.range = get ("range"); p.attack = get ("attack"); p.release = get ("release");
+        p.act = get ("act"); p.sc = get ("sc");
     }
 }
 
@@ -22,7 +24,17 @@ bool AirEqAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) co
     const auto out = layouts.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
         return false;
-    return layouts.getMainInputChannelSet() == out;
+    if (layouts.getMainInputChannelSet() != out)
+        return false;
+
+    // Optional sidechain input: off, mono or stereo.
+    if (layouts.inputBuses.size() > 1)
+    {
+        const auto sc = layouts.getChannelSet (true, 1);
+        if (! sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
+            return false;
+    }
+    return true;
 }
 
 dsp::BandSettings AirEqAudioProcessor::readBandSettings (int band) const
@@ -30,6 +42,8 @@ dsp::BandSettings AirEqAudioProcessor::readBandSettings (int band) const
     const auto& p = bandParams[(size_t) band];
     dsp::BandSettings s;
     s.on = p.on->load() > 0.5f;
+    s.act = p.act->load() > 0.5f;
+    s.sc = p.sc->load() > 0.5f;
     s.type = (int) p.type->load();
     s.freq = p.freq->load();
     s.gain = p.gain->load();
@@ -47,7 +61,7 @@ dsp::BandSettings AirEqAudioProcessor::readBandSettings (int band) const
 void AirEqAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     currentSampleRate.store (sampleRate);
-    const int numChannels = getTotalNumOutputChannels();
+    const int numChannels = std::min (getMainBusNumOutputChannels(), 2);
 
     for (int b = 0; b < params::numBands; ++b)
     {
@@ -70,6 +84,7 @@ void AirEqAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     outputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (params::outGain)->load()));
 
     monoScratch.assign ((size_t) samplesPerBlock, 0.0f);
+    sidechainScratch.setSize (2, samplesPerBlock, false, true, false);
     analyzerFifo.reset();
 }
 
@@ -77,8 +92,30 @@ void AirEqAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 {
     juce::ScopedNoDenormals noDenormals;
 
-    const int numChannels = std::min (getTotalNumInputChannels(), 2);
+    const int numChannels = std::min (getMainBusNumInputChannels(), 2);
     const int numSamples = buffer.getNumSamples();
+
+    // Sidechain input (if the host provides one): copy it before the unused channels are cleared.
+    const float* scPtrs[2] = { nullptr, nullptr };
+    if (getBusCount (true) > 1 && getBus (true, 1)->isEnabled() && numSamples <= sidechainScratch.getNumSamples())
+    {
+        auto sc = getBusBuffer (buffer, true, 1);
+        if (sc.getNumChannels() > 0 && numChannels > 0)
+        {
+            for (int c = 0; c < 2; ++c)
+                sidechainScratch.copyFrom (c, 0, sc, std::min (c, sc.getNumChannels() - 1), 0, numSamples);
+            if (numChannels == 2)
+                for (int i = 0; i < numSamples; ++i)
+                {
+                    const float l = sidechainScratch.getSample (0, i), r = sidechainScratch.getSample (1, i);
+                    sidechainScratch.setSample (0, i, 0.5f * (l + r));
+                    sidechainScratch.setSample (1, i, 0.5f * (l - r));
+                }
+            scPtrs[0] = sidechainScratch.getReadPointer (0);
+            scPtrs[1] = numChannels > 1 ? sidechainScratch.getReadPointer (1) : nullptr;
+        }
+    }
+
     for (int c = numChannels; c < buffer.getNumChannels(); ++c)
         buffer.clear (c, 0, numSamples);
     if (numChannels == 0 || numSamples == 0)
@@ -99,7 +136,7 @@ void AirEqAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         }
 
     for (auto& band : bands)
-        band.process (ch, numChannels, numSamples);
+        band.process (ch, numChannels, numSamples, scPtrs[0] != nullptr ? scPtrs : nullptr);
 
     // M/S -> L/R
     if (numChannels == 2)
