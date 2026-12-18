@@ -17,12 +17,13 @@ Runs on macOS, Windows and Linux.
 - Dynamic EQ on bell and shelf bands: threshold, range (cut or boost), attack, release.
   The green curve on the graph shows the gain the dynamic bands are applying right now
 - Air saturation: isolates the highs above a chosen frequency (4th-order Linkwitz-Riley high pass),
-  drives them through a waveshaper at 2x oversampling and adds only the generated harmonics back.
+  drives them through a waveshaper (oversampling selectable: Off, 2x, 4x, 8x) and adds only the generated harmonics back.
   Characters: Tape and Soft (odd harmonics), Tube (odd and even harmonics). Tone and Mix controls
 - Presets: factory presets plus your own (save, rename, delete), previous/next buttons, backup of all your presets in one file (export/import)
 - Reset: everything, one band, or the air saturation only
 - Undo/redo, spectrum analyzer, draggable nodes, output gain
-- Latency: 49 samples at 48 kHz (oversampling filters), reported to the host so it is compensated
+- Latency: reported to the host so it is compensated. It depends on the saturator oversampling: 0 samples with Off, 49 with 2x (default), 61 with 4x, 65 with 8x (at 48 kHz). Change the oversampling while the transport is stopped
+- The version number is shown at the top right; it turns green when a newer release is available (see [How to update](#how-to-update))
 
 ## How to install
 
@@ -84,6 +85,18 @@ version it loaded at startup until it is restarted.
 
 The security warning described below appears again for each new version you download.
 
+**From inside the plugin (macOS and Windows).** The version number at the top right of the plugin window turns
+green ("Update to x.y.z") when a newer release exists. Click it, then **Download and install**: the installer for your
+system is downloaded to your Downloads folder, checked against the checksum published by GitHub, and opened.
+Quit your DAW before running it, then open the DAW again. Click the grey version button at any time for
+**Check for updates now**.
+
+Privacy: to know whether a newer version exists, the plugin asks GitHub (`api.github.com`, the public releases
+list of this repository) when its window opens, at most once every 6 hours. Nothing else is sent apart from the
+normal web request (your IP address and the user agent `AirEQ/<version>`). To turn it off, click the version button and
+untick **Check automatically when the window opens**; the setting is stored in a small file in your user settings
+folder. On Linux the plugin does not check by itself: the version button opens the Releases page.
+
 ## Security warnings on macOS and Windows
 
 The installers are not signed with paid developer certificates (Apple Developer ID, Windows code signing),
@@ -142,6 +155,7 @@ Your presets are not removed (see [Presets](#presets) for the folder).
 | Drag a node | Frequency and gain |
 | Shift + drag (node or knob) | Fine adjustment |
 | Mouse wheel on a node | Q |
+| Click a node | Floating box next to the node: on/off, frequency, gain (slope for cut filters), Q, filter type. Click a value to type it, e.g. `2.5k` |
 | Right-click a node | Menu: filter type, reset band, remove band |
 | Double-click empty graph | Adds a bell band at that point |
 | Double-click a node | Turns the band off |

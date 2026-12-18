@@ -7,11 +7,11 @@
 #include "DSP/AirSaturator.h"
 #include "PresetManager.h"
 
-class AirEqAudioProcessor : public juce::AudioProcessor
+class AirEqAudioProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
 {
 public:
     AirEqAudioProcessor();
-    ~AirEqAudioProcessor() override = default;
+    ~AirEqAudioProcessor() override { cancelPendingUpdate(); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -57,6 +57,8 @@ public:
     int pullAnalyzerSamples (float* dest, int maxSamples);
 
 private:
+    void handleAsyncUpdate() override { setLatencySamples (reportedLatency.load()); }
+
     struct BandParamPointers
     {
         std::atomic<float>* on {}; std::atomic<float>* type {}; std::atomic<float>* freq {};
@@ -71,6 +73,7 @@ private:
     std::array<BandParamPointers, params::numBands> bandParams;
     std::array<dsp::EqBand, params::numBands> bands;
     dsp::AirSaturator air;
+    std::atomic<int> reportedLatency { 0 }; // changes when the oversampling setting changes
     juce::SmoothedValue<float> outputGain { 1.0f };
 
     std::atomic<double> currentSampleRate { 44100.0 };

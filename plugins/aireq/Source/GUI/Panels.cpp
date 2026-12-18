@@ -228,7 +228,17 @@ AirPanel::AirPanel (AirEqAudioProcessor& p) : processor (p)
     setupCombo (characterBox, params::characterNames);
     addAndMakeVisible (characterBox);
 
+    setupCombo (oversamplingBox, params::oversamplingNames);
+    oversamplingBox.setTooltip ("Oversampling of the saturator. Higher = fewer aliasing artefacts, more CPU and more latency. "
+                                "Change it while the transport is stopped.");
+    addAndMakeVisible (oversamplingBox);
+    oversamplingLabel.setText ("OVERSAMPLING", juce::dontSendNotification);
+    oversamplingLabel.setFont (theme::font (10.0f));
+    oversamplingLabel.setColour (juce::Label::textColourId, theme::textDim);
+    addAndMakeVisible (oversamplingLabel);
+
     auto& apvts = processor.apvts;
+    osAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, params::airOs, oversamplingBox);
     onAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (apvts, params::airOn, onButton);
     charAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, params::airChar, characterBox);
 
@@ -236,7 +246,7 @@ AirPanel::AirPanel (AirEqAudioProcessor& p) : processor (p)
     resetButton.onClick = [this]
     {
         if (beforeReset) beforeReset();
-        processor.presets.resetParameters ({ params::airFreq, params::airDrive, params::airTone, params::airMix, params::airChar });
+        processor.presets.resetParameters ({ params::airFreq, params::airDrive, params::airTone, params::airMix, params::airChar, params::airOs });
     };
     addAndMakeVisible (resetButton);
 
@@ -272,7 +282,11 @@ void AirPanel::resized()
     top.removeFromRight (10);
     characterBox.setBounds (top.removeFromRight (96).reduced (0, 1));
 
-    const int kw = 76, kh = 112, ky = 70;
+    auto bottom = getLocalBounds().reduced (18, 0).removeFromBottom (32).withTrimmedBottom (6);
+    oversamplingLabel.setBounds (bottom.removeFromLeft (92));
+    oversamplingBox.setBounds (bottom.removeFromLeft (84).reduced (0, 2));
+
+    const int kw = 76, kh = 108, ky = 66;
     int x = 18;
     for (auto* k : { &freq, &drive, &tone, &mix })
     {

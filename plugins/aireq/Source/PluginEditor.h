@@ -7,6 +7,8 @@
 #include "GUI/BandTable.h"
 #include "GUI/Panels.h"
 #include "GUI/PresetBar.h"
+#include "GUI/Dialog.h"
+#include "GUI/UpdateButton.h"
 
 class AirEqAudioProcessorEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -33,6 +35,8 @@ private:
     BandPanel bandPanel;
     AirPanel airPanel;
     PresetBar presetBar;
+    UpdateButton updateButton;
+    Dialog dialog; // last member: drawn on top of everything
     Knob output { "Output", theme::text };
     juce::TooltipWindow tooltips { this, 600 };
 

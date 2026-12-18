@@ -6,18 +6,23 @@
 namespace dsp
 {
 // High-frequency saturator: isolates the band above 'freq' with a 4th-order
-// Linkwitz-Riley high pass, drives it through a waveshaper at 2x oversampling and
-// adds only the generated harmonics back to the full-band signal.
+// Linkwitz-Riley high pass, drives it through a waveshaper (optionally oversampled
+// 2x, 4x or 8x) and adds only the generated harmonics back to the full-band signal.
 class AirSaturator
 {
 public:
     void prepare (double sampleRate, int maxBlockSize, int numChannels)
     {
         channels = juce::jlimit (1, 2, numChannels);
-        oversampler = std::make_unique<juce::dsp::Oversampling<float>> (
-            (size_t) channels, 1, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);
-        oversampler->initProcessing ((size_t) maxBlockSize);
-        osFs = sampleRate * 2.0;
+        for (int s = 0; s < maxStages; ++s)
+        {
+            oversamplers[(size_t) s] = std::make_unique<juce::dsp::Oversampling<float>> (
+                (size_t) channels, (size_t) (s + 1), juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true);
+            oversamplers[(size_t) s]->initProcessing ((size_t) maxBlockSize);
+        }
+        baseFs = sampleRate;
+        stages = requestedStages;
+        osFs = baseFs * (double) (1 << stages);
 
         driveS.reset (osFs, 0.05);
         mixS.reset (osFs, 0.05);
@@ -31,7 +36,8 @@ public:
 
     void reset()
     {
-        if (oversampler) oversampler->reset();
+        for (auto& o : oversamplers)
+            if (o) o->reset();
         for (int c = 0; c < 2; ++c)
         {
             hp1[c].reset(); hp2[c].reset();
@@ -39,7 +45,14 @@ public:
         }
     }
 
-    float getLatencyInSamples() const { return oversampler ? oversampler->getLatencyInSamples() : 0.0f; }
+    // Latency of the oversampling currently in use (0 when it is off).
+    float getLatencyInSamples() const
+    {
+        return stages > 0 && oversamplers[(size_t) (stages - 1)] ? oversamplers[(size_t) (stages - 1)]->getLatencyInSamples() : 0.0f;
+    }
+
+    // 0 = off, 1 = 2x, 2 = 4x, 3 = 8x. Takes effect at the start of the next block.
+    void setOversamplingStages (int numStages) { requestedStages = juce::jlimit (0, maxStages, numStages); }
 
     void setParameters (bool isOn, float frequency, float drive, float toneAmount, float mixPercent, int characterIndex)
     {
@@ -56,7 +69,10 @@ public:
 
     void process (juce::dsp::AudioBlock<float>& block)
     {
-        auto up = oversampler->processSamplesUp (block);
+        if (requestedStages != stages)
+            switchStages (requestedStages);
+
+        auto up = stages > 0 ? oversamplers[(size_t) (stages - 1)]->processSamplesUp (block) : block;
         const int n = (int) up.getNumSamples();
         const int nc = std::min ((int) up.getNumChannels(), channels);
 
@@ -89,10 +105,28 @@ public:
             }
         }
 
-        oversampler->processSamplesDown (block);
+        if (stages > 0)
+            oversamplers[(size_t) (stages - 1)]->processSamplesDown (block);
     }
 
 private:
+    static constexpr int maxStages = 3;
+
+    // Called on the audio thread at a block boundary: new sample rate for the inner filters.
+    void switchStages (int newStages)
+    {
+        stages = newStages;
+        osFs = baseFs * (double) (1 << stages);
+        driveS.reset (osFs, 0.05);
+        mixS.reset (osFs, 0.05);
+        toneS.reset (osFs, 0.05);
+        driveS.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (driveDb));
+        mixS.setCurrentAndTargetValue (on ? mix : 0.0f);
+        toneS.setCurrentAndTargetValue (tone);
+        reset();
+        updateFilters();
+    }
+
     float shape (float x) const noexcept
     {
         switch (character)
@@ -111,9 +145,10 @@ private:
         dcR = (float) std::exp (-2.0 * pi * 10.0 / osFs);
     }
 
-    std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
+    std::array<std::unique_ptr<juce::dsp::Oversampling<float>>, (size_t) maxStages> oversamplers;
     int channels = 2;
-    double osFs = 88200.0;
+    int stages = 1, requestedStages = 1;
+    double baseFs = 44100.0, osFs = 88200.0;
 
     bool on = false;
     float freq = 8000.0f, driveDb = 6.0f, tone = 0.0f, mix = 0.5f;

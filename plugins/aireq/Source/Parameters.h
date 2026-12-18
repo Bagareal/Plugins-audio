@@ -14,6 +14,7 @@ inline const juce::StringArray typeNames { "Bell", "Low Shelf", "High Shelf", "L
 inline const juce::StringArray slopeNames { "12 dB/oct", "24 dB/oct", "36 dB/oct", "48 dB/oct" };
 inline const juce::StringArray placementNames { "Stereo", "Mid", "Side" };
 inline const juce::StringArray characterNames { "Tape", "Tube", "Soft" };
+inline const juce::StringArray oversamplingNames { "Off", "2x", "4x", "8x" }; // index = number of 2x stages
 
 // Per-band parameter ids: "b1_freq", "b2_gain", ...
 inline juce::String bandId (int band, const char* name) { return "b" + juce::String (band + 1) + "_" + name; }
@@ -24,6 +25,7 @@ inline constexpr const char* airDrive = "air_drive";
 inline constexpr const char* airTone = "air_tone";
 inline constexpr const char* airMix  = "air_mix";
 inline constexpr const char* airChar = "air_char";
+inline constexpr const char* airOs   = "air_os";
 inline constexpr const char* outGain = "out_gain";
 
 inline bool isGainType (int type) { return type == Bell || type == LowShelf || type == HighShelf; }
@@ -87,6 +89,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { airMix, 1 }, "Air Mix", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
                                                        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + "%"; })));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { airChar, 1 }, "Air Character", characterNames, Tape));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { airOs, 2 }, "Air Oversampling", oversamplingNames, 1));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { outGain, 1 }, "Output", NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f, dbAttr));
 
     return layout;

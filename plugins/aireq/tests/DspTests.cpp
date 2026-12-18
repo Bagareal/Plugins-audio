@@ -2,6 +2,10 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "GUI/Dialog.h"
+#include "Updater.h"
+#include "GUI/UpdateButton.h"
+#include "GUI/ResponseDisplay.h"
 #include <cstdio>
 
 namespace
@@ -80,7 +84,7 @@ double toneLevelDb (const std::vector<float>& x, double freq)
 } // namespace
 
 // Renders the editor with some bands on and pink-ish noise in the analyzer, saves a PNG.
-static int snapshot (const char* path)
+static int snapshot (const char* path, const juce::String& mode, float scale)
 {
     AirEqAudioProcessor p;
     p.setPlayConfigDetails (2, 2, fs, block);
@@ -111,7 +115,36 @@ static int snapshot (const char* path)
         p.processBlock (buf, midi);
         juce::MessageManager::getInstance()->runDispatchLoopUntil (35);
     }
-    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+    if (mode == "update" || mode == "updatedialog")
+        for (auto* c : ed->getChildren())
+            if (auto* ub = dynamic_cast<UpdateButton*> (c))
+            {
+                updater::Release r;
+                r.valid = true; r.version = "9.9.9"; r.pageUrl = updater::releasesPage;
+                r.assetName = "AirEQ-9.9.9-macos.pkg"; r.assetUrl = "https://github.com/Bagareal/Air-EQ/releases/download/v9.9.9/AirEQ-9.9.9-macos.pkg";
+                ub->onCheckResult (mode == "updatedialog", true, r);
+            }
+    if (mode.startsWith ("popup"))
+        for (auto* c : ed->getChildren())
+            if (auto* rd = dynamic_cast<ResponseDisplay*> (c))
+            {
+                const int band = mode.substring (5).getIntValue();
+                rd->showPopup (band);
+                rd->setSelected (band);
+                rd->refreshPopup();
+            }
+    if (auto* d = Dialog::find (*ed))
+    {
+        if (mode == "reset")
+            d->show ({}, "Reset all bands and knobs to default?", { { "Cancel", 0 }, { "Reset", 1, true } });
+        else if (mode == "save")
+            d->show ("Save preset", {}, { { "Cancel", 0 }, { "Save", 1, true } }, {}, "My Vocal", true);
+        else if (mode == "import")
+            d->show ({}, "2 presets in this file have the same name as one you already have. What should happen to them?",
+                     { { "Cancel", 0 }, { "Skip them", 3 }, { "Keep both", 2, true }, { "Replace", 1 } });
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (60);
+    }
+    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, scale);
     juce::File (path).deleteFile();
     juce::FileOutputStream os { juce::File (path) };
     juce::PNGImageFormat().writeImageToStream (img, os);
@@ -123,7 +156,7 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     if (argc > 2 && juce::String (argv[1]) == "--snapshot")
-        return snapshot (argv[2]);
+        return snapshot (argv[2], argc > 3 ? argv[3] : "", argc > 4 ? (float) std::atof (argv[4]) : 1.0f);
 
     AirEqAudioProcessor p;
     p.setPlayConfigDetails (2, 2, fs, block);
@@ -282,6 +315,80 @@ int main (int argc, char** argv)
         p.setStateInformation (mb.getData(), (int) mb.getSize());
         const float f = p.apvts.getRawParameterValue (params::bandId (4, "freq"))->load();
         check (std::abs (f - 3333.0f) < 1.0f, "state save/restore keeps band 5 freq (Hz)", f);
+    }
+
+    // 8b. Selectable oversampling: Off / 2x / 4x / 8x
+    {
+        resetAll (p);
+        set (p, params::airOn, 1); set (p, params::airFreq, 3000); set (p, params::airDrive, 24); set (p, params::airMix, 100);
+        double alias[4] {}; int latency[4] {};
+        for (int os = 0; os < 4; ++os)
+        {
+            set (p, params::airOs, (float) os);
+            std::vector<float> out;
+            runSine (p, 9000.0, 0.5f, 0.5f, 2.0, false, &out);
+            alias[os] = toneLevelDb (out, 21000.0); // 3rd harmonic of 9 kHz folds back to 21 kHz
+            latency[os] = p.getLatencySamples();
+            std::printf ("        oversampling %dx: latency %d samples, alias at 21 kHz %.1f dBFS\n", os == 0 ? 1 : 1 << os, latency[os], alias[os]);
+
+            const double low = runSine (p, 1000.0, 0.25f, 0.25f) - sineRmsDb (0.25f);
+            check (std::abs (low) < 0.1, "oversampling: 1 kHz level unchanged (dB)", low);
+        }
+        check (latency[0] == 0, "oversampling off: no latency", latency[0]);
+        check (latency[1] > 0 && latency[2] > latency[1] && latency[3] > latency[2], "oversampling: latency grows with the factor", latency[3]);
+        check (alias[0] > -70.0, "oversampling off: aliasing is audible in the test (dBFS)", alias[0]);
+        check (alias[3] < alias[0] - 30.0, "oversampling 8x: aliasing much lower than off (dB)", alias[0] - alias[3]);
+
+        // Switching while audio runs must stay finite and click-free enough to recover
+        set (p, params::airOs, 1);
+        p.prepareToPlay (fs, block);
+        juce::AudioBuffer<float> buf (2, block);
+        juce::MidiBuffer midi;
+        bool finite = true; double phase = 0.0;
+        for (int n = 0; n < 80; ++n)
+        {
+            if (n % 10 == 0) set (p, params::airOs, (float) ((n / 10) % 4));
+            for (int i = 0; i < block; ++i)
+            {
+                const float v = 0.5f * (float) std::sin (phase); phase += 0.13;
+                buf.setSample (0, i, v); buf.setSample (1, i, v);
+            }
+            p.processBlock (buf, midi);
+            for (int i = 0; i < block; ++i)
+                if (! std::isfinite (buf.getSample (0, i)) || std::abs (buf.getSample (0, i)) > 4.0f) finite = false;
+        }
+        check (finite, "oversampling: switching during playback stays finite", finite ? 1 : 0);
+    }
+
+    // 8c. Update check logic (no network): version comparison and GitHub release parsing
+    {
+        check (updater::isNewer ("0.3.1", "0.3.0") && updater::isNewer ("v0.10.0", "0.9.9") && updater::isNewer ("1.0.0", "0.99.99"),
+               "updater: newer versions are detected (incl. 0.10 > 0.9)", 1);
+        check (! updater::isNewer ("0.3.0", "0.3.0") && ! updater::isNewer ("0.2.9", "0.3.0") && ! updater::isNewer ("0.3", "0.3.0"),
+               "updater: same or older versions are not updates", 1);
+        check (updater::currentVersion().isNotEmpty() && updater::currentVersion() != "0.0.0", "updater: build knows its version", 1);
+
+        const juce::String json = R"({"tag_name":"v0.9.0","draft":false,"prerelease":false,
+            "html_url":"https://github.com/Bagareal/Air-EQ/releases/tag/v0.9.0","assets":[
+            {"name":"AirEQ-0.9.0-linux-x64.tar.gz","browser_download_url":"https://github.com/Bagareal/Air-EQ/releases/download/v0.9.0/AirEQ-0.9.0-linux-x64.tar.gz","digest":"sha256:AAAA"},
+            {"name":"AirEQ-0.9.0-macos.pkg","browser_download_url":"https://github.com/Bagareal/Air-EQ/releases/download/v0.9.0/AirEQ-0.9.0-macos.pkg","digest":"sha256:26eabd810291cd7cd32dd4e9c4c5d7070f4ca31d0abc7243b043612976cb7ecf"},
+            {"name":"AirEQ-0.9.0-windows-setup.exe","browser_download_url":"https://github.com/Bagareal/Air-EQ/releases/download/v0.9.0/AirEQ-0.9.0-windows-setup.exe"}]})";
+        const auto mac = updater::parseLatestRelease (json, "macos.pkg");
+        check (mac.valid && mac.version == "0.9.0" && mac.assetName == "AirEQ-0.9.0-macos.pkg"
+                   && mac.sha256 == "26eabd810291cd7cd32dd4e9c4c5d7070f4ca31d0abc7243b043612976cb7ecf",
+               "updater: macOS release parsed with installer and checksum", 1);
+        const auto win = updater::parseLatestRelease (json, "windows-setup.exe");
+        check (win.valid && win.assetName.endsWith ("windows-setup.exe") && win.sha256.isEmpty(), "updater: Windows installer found, no checksum is fine", 1);
+        check (updater::parseLatestRelease (json, "nothing.zip").assetUrl.isEmpty(), "updater: no installer for an unknown system", 1);
+        check (! updater::parseLatestRelease ("not json", "macos.pkg").valid, "updater: garbage is rejected", 1);
+        check (! updater::parseLatestRelease (json.replace ("\"prerelease\":false", "\"prerelease\":true"), "macos.pkg").valid, "updater: pre-releases are ignored", 1);
+        check (! updater::isTrustedDownloadUrl ("https://evil.example.com/Bagareal/Air-EQ/releases/download/v1/x.pkg")
+                   && ! updater::isTrustedDownloadUrl ("http://github.com/Bagareal/Air-EQ/releases/download/v1/x.pkg")
+                   && updater::isTrustedDownloadUrl ("https://github.com/Bagareal/Air-EQ/releases/download/v1/x.pkg"),
+               "updater: only HTTPS downloads from the project's releases are accepted", 1);
+        const auto evil = updater::parseLatestRelease (json.replace ("https://github.com/Bagareal/Air-EQ/releases/download/v0.9.0/AirEQ-0.9.0-macos.pkg",
+                                                                     "https://evil.example.com/AirEQ-0.9.0-macos.pkg"), "macos.pkg");
+        check (evil.valid && evil.assetUrl.isEmpty(), "updater: an installer from another host is dropped", 1);
     }
 
     // 9. Presets: factory load, user save/load/rename/delete, dirty flag, reset, next/prev

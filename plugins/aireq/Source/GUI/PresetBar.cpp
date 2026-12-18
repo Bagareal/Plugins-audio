@@ -1,4 +1,5 @@
 #include "PresetBar.h"
+#include "Dialog.h"
 
 //==============================================================================
 IconButton::IconButton (const juce::String& label, Icon i, bool isPrimary)
@@ -26,22 +27,35 @@ static juce::Path iconPath (IconButton::Icon icon, juce::Rectangle<float> r)
             break;
         case IconButton::Icon::reset:
         {
-            // Counter-clockwise arrow: arc from 12 o'clock round to about 10 o'clock,
-            // arrow head at 12 o'clock pointing left.
+            // Open circle, about 3/4 of a turn; the arrow head is filled (see iconHead).
             const auto c = r.getCentre();
-            const float rad = w * 0.42f;
-            p.addCentredArc (c.x, c.y, rad, rad, 0.0f, 0.0f, juce::MathConstants<float>::twoPi - 1.1f, true);
-            const juce::Point<float> top (c.x, c.y - rad);
-            const float a = w * 0.26f;
-            p.startNewSubPath (top.x + a, top.y - a);
-            p.lineTo (top);
-            p.lineTo (top.x + a, top.y + a);
+            const float rad = w * 0.36f;
+            p.addCentredArc (c.x, c.y, rad, rad, 0.0f, -0.55f, 4.15f, true);
             break;
         }
         case IconButton::Icon::none:
+        case IconButton::Icon::label:
         default: break;
     }
     return p;
+}
+
+// Filled arrow head of the reset icon: at the start of the arc (angle -0.55 rad from 12 o'clock),
+// pointing counter-clockwise along the circle.
+static juce::Path iconHead (IconButton::Icon icon, juce::Rectangle<float> r)
+{
+    juce::Path head;
+    if (icon != IconButton::Icon::reset)
+        return head;
+
+    const auto c = r.getCentre();
+    const float rad = r.getWidth() * 0.36f, a = -0.55f;
+    const juce::Point<float> pos (c.x + rad * std::sin (a), c.y - rad * std::cos (a));
+    const juce::Point<float> along (-std::cos (a), -std::sin (a)); // counter-clockwise tangent
+    const juce::Point<float> out (std::sin (a), -std::cos (a));    // radial, away from the centre
+    const float len = r.getWidth() * 0.34f, half = r.getWidth() * 0.24f;
+    head.addTriangle (pos + along * len, pos + out * half, pos - out * half);
+    return head;
 }
 
 void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
@@ -60,9 +74,17 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     const auto fg = primary ? theme::background : (getButtonText().isEmpty() ? theme::textDim : theme::text);
     auto content = getLocalBounds().reduced (10, 0);
 
+    if (icon == Icon::label) // plain centred text (dialog buttons)
+    {
+        g.setColour (fg);
+        g.setFont (theme::font (12.5f, primary));
+        g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred);
+        return;
+    }
+
     if (icon != Icon::none)
     {
-        const float s = 13.0f;
+        const float s = icon == Icon::reset ? 17.0f : 13.0f;
         juce::Rectangle<float> iconArea;
         if (getButtonText().isEmpty())
             iconArea = juce::Rectangle<float> (s, s).withCentre (getLocalBounds().toFloat().getCentre());
@@ -72,7 +94,8 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
             content.removeFromLeft ((int) s + 6);
         }
         g.setColour (fg);
-        g.strokePath (iconPath (icon, iconArea), juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath (iconPath (icon, iconArea), juce::PathStrokeType (icon == Icon::reset ? 1.8f : 1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.fillPath (iconHead (icon, iconArea));
     }
 
     if (getButtonText().isEmpty())
@@ -219,46 +242,22 @@ void PresetBar::save()
 
 void PresetBar::askForName (const juce::String& title, const juce::String& initial, std::function<void (juce::String)> onOk)
 {
-    auto* top = getTopLevelComponent();
-    auto* w = new juce::AlertWindow (title, {}, juce::MessageBoxIconType::NoIcon);
-    w->addTextEditor ("name", initial, "Name");
-    w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    top->addAndMakeVisible (w);
-    w->setCentrePosition (top->getLocalBounds().getCentre());
-    if (auto* editor = w->getTextEditor ("name"))
-        editor->grabKeyboardFocus();
-
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, onOk] (int result)
-    {
-        if (result == 1)
-            onOk (w->getTextEditorContents ("name"));
-    }), true);
+    if (auto* d = Dialog::find (*this))
+        d->show (title, {}, { { "Cancel", 0 }, { "Save", 1, true } },
+                 [onOk] (int result, const juce::String& text) { if (result == 1) onOk (text); }, initial, true);
 }
 
 static void confirm (juce::Component& owner, const juce::String& message, const juce::String& okText, std::function<void()> onOk)
 {
-    auto* top = owner.getTopLevelComponent();
-    auto* w = new juce::AlertWindow ({}, message, juce::MessageBoxIconType::NoIcon);
-    w->addButton (okText, 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    top->addAndMakeVisible (w);
-    w->setCentrePosition (top->getLocalBounds().getCentre());
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([onOk] (int result)
-    {
-        if (result == 1)
-            onOk();
-    }), true);
+    if (auto* d = Dialog::find (owner))
+        d->show ({}, message, { { "Cancel", 0 }, { okText, 1, true } },
+                 [onOk] (int result, const juce::String&) { if (result == 1) onOk(); });
 }
 
 static void notice (juce::Component& owner, const juce::String& message)
 {
-    auto* top = owner.getTopLevelComponent();
-    auto* w = new juce::AlertWindow ({}, message, juce::MessageBoxIconType::NoIcon);
-    w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    top->addAndMakeVisible (w);
-    w->setCentrePosition (top->getLocalBounds().getCentre());
-    w->enterModalState (true, nullptr, true);
+    if (auto* d = Dialog::find (owner))
+        d->show ({}, message, { { "OK", 1, true } });
 }
 
 void PresetBar::saveAs (const juce::String& suggestedName)
@@ -342,7 +341,7 @@ void PresetBar::exportPresets()
                               const int count = safe->presets.exportBank (file);
                               notice (*safe, count < 0 ? juce::String ("The presets could not be exported.")
                                                        : "Exported " + juce::String (count) + (count == 1 ? " preset" : " presets")
-                                                             + " to:\n" + file.getFullPathName());
+                                                             + " to \"" + file.getFileName() + "\" in the folder \"" + file.getParentDirectory().getFileName() + "\".");
                           });
 }
 
@@ -382,27 +381,22 @@ void PresetBar::askImportMode (const juce::File& file, const juce::StringArray& 
         return;
     }
 
-    auto* top = getTopLevelComponent();
-    auto* w = new juce::AlertWindow ({}, juce::String (clashes) + (clashes == 1 ? " preset in this file has" : " presets in this file have")
-                                              + " the same name as one you already have. What should happen to "
-                                              + (clashes == 1 ? "it?" : "them?"),
-                                     juce::MessageBoxIconType::NoIcon);
-    w->addButton ("Replace", 1);
-    w->addButton ("Keep both", 2, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton ("Skip them", 3);
-    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    top->addAndMakeVisible (w);
-    w->setCentrePosition (top->getLocalBounds().getCentre());
+    auto* d = Dialog::find (*this);
+    if (d == nullptr)
+        return;
 
     juce::Component::SafePointer<PresetBar> safe (this);
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, file] (int result)
-    {
-        if (safe == nullptr || result == 0)
-            return;
-        safe->runImport (file, result == 1 ? PresetManager::ImportMode::replace
-                                           : result == 2 ? PresetManager::ImportMode::keepBoth
-                                                         : PresetManager::ImportMode::skipExisting);
-    }), true);
+    d->show ({}, juce::String (clashes) + (clashes == 1 ? " preset in this file has" : " presets in this file have")
+                     + " the same name as one you already have. What should happen to " + (clashes == 1 ? "it?" : "them?"),
+             { { "Cancel", 0 }, { "Skip them", 3 }, { "Keep both", 2, true }, { "Replace", 1 } },
+             [safe, file] (int result, const juce::String&)
+             {
+                 if (safe == nullptr || result == 0)
+                     return;
+                 safe->runImport (file, result == 1 ? PresetManager::ImportMode::replace
+                                                    : result == 2 ? PresetManager::ImportMode::keepBoth
+                                                                  : PresetManager::ImportMode::skipExisting);
+             });
 }
 
 void PresetBar::runImport (const juce::File& file, PresetManager::ImportMode mode)

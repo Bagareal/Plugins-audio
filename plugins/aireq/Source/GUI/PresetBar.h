@@ -8,7 +8,7 @@
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { none, left, right, save, reset };
+    enum class Icon { none, left, right, save, reset, label };
 
     IconButton (const juce::String& label, Icon icon, bool primary = false);
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;

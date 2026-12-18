@@ -99,8 +99,9 @@ private:
     juce::Label title;
     juce::ToggleButton onButton;
     IconButton resetButton { {}, IconButton::Icon::reset };
-    juce::ComboBox characterBox;
+    juce::ComboBox characterBox, oversamplingBox;
+    juce::Label oversamplingLabel;
     Knob freq { "Freq", theme::air }, drive { "Drive", theme::air }, tone { "Tone", theme::air }, mix { "Mix", theme::air };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> onAtt;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> charAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> charAtt, osAtt;
 };

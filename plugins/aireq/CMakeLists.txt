@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "macOS architectures")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-set(AIREQ_VERSION "0.3.0" CACHE STRING "Plugin version (major.minor.patch)")
+set(AIREQ_VERSION "0.3.1" CACHE STRING "Plugin version (major.minor.patch)")
 
 project(AirEQ VERSION ${AIREQ_VERSION} LANGUAGES C CXX)
 
@@ -58,15 +58,20 @@ juce_add_plugin(AirEQ
 target_sources(AirEQ PRIVATE
     Source/PluginProcessor.cpp
     Source/PresetManager.cpp
+    Source/Updater.cpp
+    Source/GUI/UpdateButton.cpp
     Source/GUI/PresetBar.cpp
+    Source/GUI/Dialog.cpp
     Source/PluginEditor.cpp
     Source/GUI/ResponseDisplay.cpp
+    Source/GUI/BandPopup.cpp
     Source/GUI/BandTable.cpp
     Source/GUI/Panels.cpp)
 
 target_include_directories(AirEQ PRIVATE Source)
 
 target_compile_definitions(AirEQ PUBLIC
+    AIREQ_VERSION_STRING="${AIREQ_VERSION}"
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
@@ -75,6 +80,7 @@ target_compile_definitions(AirEQ PUBLIC
 target_link_libraries(AirEQ
     PRIVATE
         juce::juce_audio_utils
+        juce::juce_cryptography
         juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags

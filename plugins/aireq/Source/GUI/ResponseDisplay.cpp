@@ -1,8 +1,54 @@
 #include "ResponseDisplay.h"
 
-ResponseDisplay::ResponseDisplay (AirEqAudioProcessor& p) : processor (p)
+ResponseDisplay::ResponseDisplay (AirEqAudioProcessor& p) : processor (p), popup (p)
 {
     setOpaque (true);
+    popup.onUserEdit = [this] { if (onUserEdit) onUserEdit(); };
+    popup.onClose = [this] { popup.setVisible (false); };
+    addChildComponent (popup);
+}
+
+void ResponseDisplay::setSelected (int band)
+{
+    selected = band;
+    if (popup.isVisible())
+    {
+        popup.setBand (band);
+        refreshPopup();
+    }
+    repaint();
+}
+
+void ResponseDisplay::showPopup (int band)
+{
+    popup.setBand (band);
+    popup.setVisible (true);
+    popup.toFront (false);
+    refreshPopup();
+}
+
+void ResponseDisplay::refreshPopup()
+{
+    if (! popup.isVisible())
+        return;
+
+    const int band = popup.getBand();
+    const auto s = processor.readBandSettings (band);
+    if (! s.on) // band was removed or switched off elsewhere
+    {
+        popup.setVisible (false);
+        return;
+    }
+
+    popup.refresh();
+    const auto node = nodePosition (band, s);
+    const int w = BandPopup::popupWidth, h = BandPopup::popupHeight;
+    float x = juce::jlimit (4.0f, (float) getWidth() - (float) w - 4.0f, node.x - (float) w * 0.5f);
+    float y = node.y - (float) h - 18.0f;
+    if (y < 4.0f)
+        y = node.y + 18.0f;
+    y = std::min (y, (float) getHeight() - (float) h - 4.0f);
+    popup.setTopLeftPosition (juce::roundToInt (x), juce::roundToInt (y));
 }
 
 void ResponseDisplay::resized() {}
@@ -396,10 +442,13 @@ void ResponseDisplay::mouseDown (const juce::MouseEvent& e)
         dragNodePos = nodePosition (b, processor.readBandSettings (b));
         dragBand = b;
         if (onSelect) onSelect (b);
+        showPopup (b);
         beginGesture (params::bandId (b, "freq"));
         beginGesture (params::bandId (b, "gain"));
         return;
     }
+
+    popup.setVisible (false); // click on empty space or on the air line
 
     if (nearAirLine (e.position))
     {

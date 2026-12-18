@@ -17,6 +17,7 @@ AirEqAudioProcessorEditor::AirEqAudioProcessorEditor (AirEqAudioProcessor& p)
     addAndMakeVisible (bandPanel);
     addAndMakeVisible (airPanel);
     addAndMakeVisible (presetBar);
+    addAndMakeVisible (updateButton);
 
     output.attach (processor.apvts, params::outGain);
     output.setCompact (true);
@@ -31,6 +32,7 @@ AirEqAudioProcessorEditor::AirEqAudioProcessorEditor (AirEqAudioProcessor& p)
 
     lastStable = processor.presets.captureValues();
 
+    addChildComponent (dialog);
     setSize (1200, 720);
     startTimerHz (30);
 }
@@ -94,6 +96,7 @@ bool AirEqAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
 void AirEqAudioProcessorEditor::timerCallback()
 {
     display.updateAnalyzer();
+    display.refreshPopup();
     display.repaint();
 
     if (++timerTicks % 3 != 0)
@@ -128,9 +131,6 @@ void AirEqAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (theme::font (10.0f));
     g.drawText ("DYNAMIC EQ + AIR SATURATION", 98, 0, 220, 56, juce::Justification::centredLeft);
 
-    g.setFont (theme::font (11.0f));
-    g.drawText ("Oversampling 2x", getWidth() - 300, 0, 100, 56, juce::Justification::centredRight);
-
     g.setColour (theme::panelEdge);
     g.fillRect (0, 56, getWidth(), 1);
 }
@@ -139,8 +139,10 @@ void AirEqAudioProcessorEditor::resized()
 {
     presetBar.setBounds ((getWidth() - PresetBar::preferredWidth) / 2 - 20, 13, PresetBar::preferredWidth, 30);
     output.setBounds (getWidth() - 180, 2, 170, 52);
+    updateButton.setBounds (getWidth() - 180 - 12 - UpdateButton::preferredWidth, 13, UpdateButton::preferredWidth, 30);
     table.setBounds (16, 72, 304, 400);
     display.setBounds (336, 72, 848, 400);
     bandPanel.setBounds (16, 488, 784, 216);
     airPanel.setBounds (816, 488, 368, 216);
+    dialog.setBounds (getLocalBounds());
 }

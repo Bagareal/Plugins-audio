@@ -61,8 +61,10 @@ void AirEqAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
                        apvts.getRawParameterValue (params::airTone)->load(),
                        apvts.getRawParameterValue (params::airMix)->load(),
                        (int) apvts.getRawParameterValue (params::airChar)->load());
+    air.setOversamplingStages ((int) apvts.getRawParameterValue (params::airOs)->load());
     air.prepare (sampleRate, samplesPerBlock, numChannels);
-    setLatencySamples (juce::roundToInt (air.getLatencyInSamples()));
+    reportedLatency.store (juce::roundToInt (air.getLatencyInSamples()));
+    setLatencySamples (reportedLatency.load());
 
     outputGain.reset (sampleRate, 0.05);
     outputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (params::outGain)->load()));
@@ -115,8 +117,17 @@ void AirEqAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                        apvts.getRawParameterValue (params::airMix)->load(),
                        (int) apvts.getRawParameterValue (params::airChar)->load());
 
+    air.setOversamplingStages ((int) apvts.getRawParameterValue (params::airOs)->load());
     juce::dsp::AudioBlock<float> block (buffer.getArrayOfWritePointers(), (size_t) numChannels, (size_t) numSamples);
     air.process (block);
+
+    // The oversampling setting changes the latency: tell the host (from the message thread).
+    const int latency = juce::roundToInt (air.getLatencyInSamples());
+    if (latency != reportedLatency.load())
+    {
+        reportedLatency.store (latency);
+        triggerAsyncUpdate();
+    }
 
     outputGain.setTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (params::outGain)->load()));
     if (outputGain.isSmoothing())
