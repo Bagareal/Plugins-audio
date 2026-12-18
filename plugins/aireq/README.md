@@ -246,7 +246,7 @@ On macOS and Linux the plugins are copied to your user plug-in folders after bui
 ```bash
 codesign --force --deep --sign - "$HOME/Library/Audio/Plug-Ins/Components/Air EQ.component"
 killall -9 AudioComponentRegistrar
-auval -v aufx AiEq Bgrl
+auval -v aufx AiE2 Bgrl
 ```
 
 If you built from source before installing with the `.pkg`, delete the copies in `~/Library/Audio/Plug-Ins`

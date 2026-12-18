@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "macOS architectures")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-set(AIREQ_VERSION "0.4.2" CACHE STRING "Plugin version (major.minor.patch)")
+set(AIREQ_VERSION "0.4.3" CACHE STRING "Plugin version (major.minor.patch)")
 
 project(AirEQ VERSION ${AIREQ_VERSION} LANGUAGES C CXX)
 
@@ -44,7 +44,7 @@ juce_add_plugin(AirEQ
     PRODUCT_NAME "Air EQ"
     BUNDLE_ID "com.bagareal.aireq"
     PLUGIN_MANUFACTURER_CODE Bgrl
-    PLUGIN_CODE AiEq
+    PLUGIN_CODE AiE2
     FORMATS ${AIREQ_FORMATS}
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE

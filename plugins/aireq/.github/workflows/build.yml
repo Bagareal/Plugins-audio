@@ -69,7 +69,7 @@ jobs:
           codesign --force --deep --sign - "$HOME/Library/Audio/Plug-Ins/Components/Air EQ.component"
           killall -9 AudioComponentRegistrar || true
           sleep 2
-          auval -v aufx AiEq Bgrl
+          auval -v aufx AiE2 Bgrl
 
       - name: macOS installer
         if: runner.os == 'macOS'
