@@ -21,20 +21,12 @@ AirEqAudioProcessor::AirEqAudioProcessor()
 
 bool AirEqAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    const auto out = layouts.getMainOutputChannelSet();
-    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
-        return false;
-    if (layouts.getMainInputChannelSet() != out)
-        return false;
-
-    // Optional sidechain input: off, mono or stereo.
-    if (layouts.inputBuses.size() > 1)
-    {
-        const auto sc = layouts.getChannelSet (true, 1);
-        if (! sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
-            return false;
-    }
-    return true;
+    // Same rule as the JUCE NoiseGate example: the main input and output must match, the sidechain
+    // can be anything. Accepting every main layout lets the AU report "any channel count" to Logic,
+    // which is what makes Logic offer its Side Chain menu. Only the first two main channels are
+    // processed; any further channels (surround) pass through untouched.
+    return layouts.getMainInputChannelSet() == layouts.getMainOutputChannelSet()
+        && ! layouts.getMainInputChannelSet().isDisabled();
 }
 
 dsp::BandSettings AirEqAudioProcessor::readBandSettings (int band) const
@@ -116,8 +108,8 @@ void AirEqAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         }
     }
 
-    for (int c = numChannels; c < buffer.getNumChannels(); ++c)
-        buffer.clear (c, 0, numSamples);
+    for (int c = getMainBusNumOutputChannels(); c < buffer.getNumChannels(); ++c)
+        buffer.clear (c, 0, numSamples); // sidechain channels: already copied above
     if (numChannels == 0 || numSamples == 0)
         return;
 
