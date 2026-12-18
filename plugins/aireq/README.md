@@ -21,7 +21,10 @@ Runs on macOS, Windows and Linux.
   Characters: Tape and Soft (odd harmonics), Tube (odd and even harmonics). Tone and Mix controls
 - Presets: factory presets plus your own (save, rename, delete), previous/next buttons, backup of all your presets in one file (export/import)
 - Reset: everything, one band, or the air saturation only
-- Undo/redo, spectrum analyzer, draggable nodes, output gain
+- Sidechain: each dynamic band can listen to the plugin's sidechain input instead of its own signal
+- Bypass per band (the band stays in place, just switched off), separate from deleting it
+- Undo/redo and A/B compare (with Copy) as buttons in the top bar
+- Spectrum analyzer, draggable nodes, output gain
 - Latency: reported to the host so it is compensated. It depends on the saturator oversampling: 0 samples with Off, 49 with 2x (default), 61 with 4x, 65 with 8x (at 48 kHz). Change the oversampling while the transport is stopped
 - The version number is shown at the top right; it turns green when a newer release is available (see [How to update](#how-to-update))
 
@@ -155,19 +158,19 @@ Your presets are not removed (see [Presets](#presets) for the folder).
 | Drag a node | Frequency and gain |
 | Shift + drag (node or knob) | Fine adjustment |
 | Mouse wheel on a node | Q |
-| Click a node | Floating box next to the node: on/off, frequency, gain (slope for cut filters), Q, filter type. Click a value to type it, e.g. `2.5k` |
-| Right-click a node | Menu: filter type, reset band, remove band |
+| Click a node | Floating box next to the node: bypass button (power icon), delete button (X), frequency, gain (slope for cut filters), Q, filter type. Click a value to type it, e.g. `2.5k` |
+| Right-click a node | Menu: filter type, reset band, bypass or enable band, remove band. It opens when you release the button |
 | Double-click empty graph | Adds a bell band at that point |
-| Double-click a node | Turns the band off |
+| Double-click a node | Deletes the band |
 | Click a row in the band list | Selects the band (the knobs below follow it) |
-| Double-click a row | Turns the band on/off |
+| Double-click a row | Adds the band if the slot is empty, otherwise bypasses or enables it |
 | Drag the orange dashed line | Air saturation frequency |
 | Double-click a knob, or Alt/Option + click | Resets the knob to its default |
 | Double-click a knob value | Type a value |
 | Mouse wheel on a knob | Changes the value |
 | Cmd/Ctrl + Z | Undo |
 | Cmd/Ctrl + Shift + Z, or Ctrl + Y | Redo |
-| Delete or Backspace | Turns off the selected band |
+| Delete or Backspace | Deletes the selected band |
 
 Keyboard shortcuts work when the plugin window has the focus (click inside it first).
 Keys the plugin does not use, such as the space bar, still go to your DAW.
@@ -175,9 +178,21 @@ Keys the plugin does not use, such as the space bar, still go to your DAW.
 **Reset buttons**: **Reset** in the top bar puts everything back to default (it asks first).
 The small reset icon in the band panel resets the selected band, the one in the air panel resets the saturation.
 
+**Bypass and delete**: the power icon in the node box, the **On** switch in the band panel and a double-click on a
+row only bypass the band: it stays on the graph (grey) with all its settings. To remove a band use the **X** in the
+node box, a double-click on the node, the Delete key or **Remove band** in the right-click menu.
+
+**Top bar**: the two arrows are Undo and Redo. **A/B** switches between two complete states of the plugin (the active
+letter is orange), so you can compare two settings without saving a preset; **Copy** copies the current state into
+the other slot. A and B are kept while the plugin stays open in the session, not saved with the project.
+
 **Dynamic EQ**: select a bell or shelf band, turn on **Dynamic** and lower **Thresh** until the green
 curve moves. A negative **Range** cuts when the signal goes above the threshold (de-essing, taming
 resonances), a positive one boosts.
+
+**Sidechain**: turn on **Sidechain** next to **Dynamic** in the band panel and that band's dynamics are triggered by
+the sidechain input instead of the band's own signal. In Logic Pro choose the source track in the **Side Chain**
+menu in the plugin header. With no sidechain connected the band uses its own signal.
 
 ## Presets
 
@@ -260,7 +275,7 @@ Pushes that do not change the version are built and tested, without a new releas
 
 ## Not implemented yet
 
-Linear phase mode, A/B comparison, resizable window.
+Linear phase mode, resizable window.
 
 ## Licence
 
