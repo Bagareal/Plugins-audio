@@ -5,7 +5,9 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "macOS architectures")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(AirEQ VERSION 0.1.0 LANGUAGES C CXX)
+set(AIREQ_VERSION "0.2.0" CACHE STRING "Plugin version (major.minor.patch)")
+
+project(AirEQ VERSION ${AIREQ_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,6 +31,14 @@ else()
     set(AIREQ_FORMATS VST3 Standalone)
 endif()
 
+# After building, copy the plugins to the user's plug-in folders (macOS, Linux).
+# On Windows the VST3 folder needs administrator rights, so the installer does it.
+if(WIN32)
+    set(AIREQ_COPY_PLUGIN FALSE)
+else()
+    set(AIREQ_COPY_PLUGIN TRUE)
+endif()
+
 juce_add_plugin(AirEQ
     COMPANY_NAME "Bagareal"
     PRODUCT_NAME "Air EQ"
@@ -40,13 +50,15 @@ juce_add_plugin(AirEQ
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
-    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     AU_MAIN_TYPE kAudioUnitType_Effect
     VST3_CATEGORIES Fx EQ
-    COPY_PLUGIN_AFTER_BUILD TRUE)
+    COPY_PLUGIN_AFTER_BUILD ${AIREQ_COPY_PLUGIN})
 
 target_sources(AirEQ PRIVATE
     Source/PluginProcessor.cpp
+    Source/PresetManager.cpp
+    Source/GUI/PresetBar.cpp
     Source/PluginEditor.cpp
     Source/GUI/ResponseDisplay.cpp
     Source/GUI/BandTable.cpp

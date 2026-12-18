@@ -56,6 +56,18 @@ public:
         setColour (juce::TextEditor::textColourId, text);
         setColour (juce::TextEditor::highlightColourId, accent.withAlpha (0.4f));
         setColour (juce::CaretComponent::caretColourId, text);
+        setColour (juce::TextEditor::outlineColourId, panelEdge);
+        setColour (juce::TextEditor::focusedOutlineColourId, accent);
+        setColour (juce::AlertWindow::backgroundColourId, panel);
+        setColour (juce::AlertWindow::textColourId, text);
+        setColour (juce::AlertWindow::outlineColourId, panelEdge);
+        setColour (juce::TextButton::buttonColourId, panelEdge);
+        setColour (juce::TextButton::buttonOnColourId, accent);
+        setColour (juce::TextButton::textColourOffId, text);
+        setColour (juce::TextButton::textColourOnId, background);
+        setColour (juce::TooltipWindow::backgroundColourId, panelEdge);
+        setColour (juce::TooltipWindow::textColourId, text);
+        setColour (juce::TooltipWindow::outlineColourId, panelEdge);
     }
 
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float pos,

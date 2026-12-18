@@ -381,10 +381,19 @@ void ResponseDisplay::mouseMove (const juce::MouseEvent& e)
 void ResponseDisplay::mouseDown (const juce::MouseEvent& e)
 {
     dragMode = Drag::none;
+    if (onUserEdit) onUserEdit();
     const int b = nodeAt (e.position);
+    if (b >= 0 && e.mods.isPopupMenu())
+    {
+        if (onSelect) onSelect (b);
+        showNodeMenu (b);
+        return;
+    }
     if (b >= 0)
     {
         dragMode = Drag::node;
+        lastDragPos = e.position;
+        dragNodePos = nodePosition (b, processor.readBandSettings (b));
         dragBand = b;
         if (onSelect) onSelect (b);
         beginGesture (params::bandId (b, "freq"));
@@ -395,13 +404,18 @@ void ResponseDisplay::mouseDown (const juce::MouseEvent& e)
     if (nearAirLine (e.position))
     {
         dragMode = Drag::air;
+        lastDragPos = e.position;
+        dragNodePos = { xForFreq (processor.apvts.getRawParameterValue (params::airFreq)->load()), e.position.y };
         beginGesture (params::airFreq);
     }
 }
 
 void ResponseDisplay::mouseDrag (const juce::MouseEvent& e)
 {
-    const auto pos = e.position;
+    const float scale = e.mods.isShiftDown() ? 0.15f : 1.0f;
+    dragNodePos += (e.position - lastDragPos) * scale;
+    lastDragPos = e.position;
+    const auto pos = dragNodePos;
     if (dragMode == Drag::node)
     {
         const auto s = processor.readBandSettings (dragBand);
@@ -429,8 +443,44 @@ void ResponseDisplay::mouseUp (const juce::MouseEvent&)
     dragMode = Drag::none;
 }
 
+void ResponseDisplay::showNodeMenu (int band)
+{
+    const auto s = processor.readBandSettings (band);
+    juce::PopupMenu menu;
+    for (int t = 0; t < params::typeNames.size(); ++t)
+        menu.addItem (1 + t, params::typeNames[t], true, s.type == t);
+    menu.addSeparator();
+    menu.addItem (100, "Reset band");
+    menu.addItem (101, "Remove band");
+
+    juce::Component::SafePointer<ResponseDisplay> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options(), [safe, band] (int result)
+    {
+        if (safe == nullptr || result <= 0) return;
+        if (safe->onUserEdit) safe->onUserEdit();
+        auto setOne = [&] (const char* name, float v)
+        {
+            const auto id = params::bandId (band, name);
+            safe->beginGesture (id); safe->setParam (id, v); safe->endGesture (id);
+        };
+        if (result <= params::typeNames.size())
+            setOne ("type", (float) (result - 1));
+        else if (result == 100)
+        {
+            juce::StringArray ids;
+            for (auto* n : { "type", "freq", "gain", "q", "slope", "place", "dyn", "thresh", "range", "attack", "release" })
+                ids.add (params::bandId (band, n));
+            safe->processor.presets.resetParameters (ids);
+        }
+        else if (result == 101)
+            setOne ("on", 0.0f);
+        safe->repaint();
+    });
+}
+
 void ResponseDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (onUserEdit) onUserEdit();
     const int b = nodeAt (e.position);
     if (b >= 0)
     {
@@ -468,6 +518,7 @@ void ResponseDisplay::mouseWheelMove (const juce::MouseEvent& e, const juce::Mou
     const auto s = processor.readBandSettings (b);
     if (! s.on)
         return;
+    if (onUserEdit) onUserEdit();
 
     const float factor = std::pow (2.0f, wheel.deltaY * (wheel.isReversed ? -2.0f : 2.0f));
     const auto id = params::bandId (b, "q");

@@ -10,12 +10,14 @@
 //  - mouse wheel on a node: Q
 //  - double-click empty space: add a bell band there; double-click a node: remove it
 //  - drag the orange line: air saturation frequency
+//  - Shift while dragging: fine adjustment; right-click a node: menu
 class ResponseDisplay : public juce::Component
 {
 public:
     explicit ResponseDisplay (AirEqAudioProcessor&);
 
     std::function<void (int)> onSelect;
+    std::function<void()> onUserEdit; // called before the user changes something (undo point)
     void setSelected (int band) { selected = band; repaint(); }
 
     void updateAnalyzer(); // called by the editor timer
@@ -58,6 +60,8 @@ private:
 
     enum class Drag { none, node, air } dragMode = Drag::none;
     int dragBand = -1;
+    juce::Point<float> lastDragPos, dragNodePos; // Shift = fine: mouse moves are scaled down
+    void showNodeMenu (int band);
 
     // Analyzer
     static constexpr int fftOrder = 12, fftSize = 1 << fftOrder;

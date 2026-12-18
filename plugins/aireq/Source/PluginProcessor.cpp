@@ -167,7 +167,40 @@ void AirEqAudioProcessor::setStateInformation (const void* data, int sizeInBytes
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
+        {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            presets.markClean();
+        }
+}
+
+void AirEqAudioProcessor::pushUndoSnapshot (std::vector<float> before)
+{
+    if (before == presets.captureValues())
+        return;
+    undoStack.push_back (std::move (before));
+    if (undoStack.size() > maxUndo)
+        undoStack.erase (undoStack.begin());
+    redoStack.clear();
+}
+
+bool AirEqAudioProcessor::undo()
+{
+    if (undoStack.empty())
+        return false;
+    redoStack.push_back (presets.captureValues());
+    presets.applyValues (undoStack.back());
+    undoStack.pop_back();
+    return true;
+}
+
+bool AirEqAudioProcessor::redo()
+{
+    if (redoStack.empty())
+        return false;
+    undoStack.push_back (presets.captureValues());
+    presets.applyValues (redoStack.back());
+    redoStack.pop_back();
+    return true;
 }
 
 juce::AudioProcessorEditor* AirEqAudioProcessor::createEditor()

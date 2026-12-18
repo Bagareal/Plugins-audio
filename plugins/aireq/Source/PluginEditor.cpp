@@ -1,25 +1,35 @@
 #include "PluginEditor.h"
 
 AirEqAudioProcessorEditor::AirEqAudioProcessorEditor (AirEqAudioProcessor& p)
-    : AudioProcessorEditor (&p), processor (p), display (p), table (p), bandPanel (p), airPanel (p)
+    : AudioProcessorEditor (&p), processor (p), display (p), table (p), bandPanel (p), airPanel (p),
+      presetBar (p, [this] { markUserEdit(); })
 {
     setLookAndFeel (&lookAndFeel);
 
     display.onSelect = [this] (int b) { selectBand (b); };
+    display.onUserEdit = [this] { markUserEdit(); };
     table.onSelect = [this] (int b) { selectBand (b); };
+    bandPanel.beforeReset = [this] { markUserEdit(); };
+    airPanel.beforeReset = [this] { markUserEdit(); };
 
     addAndMakeVisible (display);
     addAndMakeVisible (table);
     addAndMakeVisible (bandPanel);
     addAndMakeVisible (airPanel);
+    addAndMakeVisible (presetBar);
 
     output.attach (processor.apvts, params::outGain);
     output.setCompact (true);
     addAndMakeVisible (output);
 
-    // Start on the first band that is on, if any.
+    // Any click inside the window counts as a user edit for undo.
+    addMouseListener (this, true);
+    setWantsKeyboardFocus (true);
+
     for (int b = 0; b < params::numBands; ++b)
         if (processor.readBandSettings (b).on) { selectBand (b); break; }
+
+    lastStable = processor.presets.captureValues();
 
     setSize (1200, 720);
     startTimerHz (30);
@@ -38,16 +48,72 @@ void AirEqAudioProcessorEditor::selectBand (int band)
     display.setSelected (band);
 }
 
+void AirEqAudioProcessorEditor::mouseDown (const juce::MouseEvent&)
+{
+    markUserEdit();
+}
+
+void AirEqAudioProcessorEditor::afterUndoRedo()
+{
+    lastStable = processor.presets.captureValues();
+    userTouched = false;
+    presetBar.refresh();
+}
+
+bool AirEqAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
+{
+    const auto mods = key.getModifiers();
+    const bool cmd = mods.isCommandDown();
+
+    if (cmd && (key.getKeyCode() == 'Z' || key.getKeyCode() == 'z'))
+    {
+        if (mods.isShiftDown() ? processor.redo() : processor.undo())
+            afterUndoRedo();
+        return true;
+    }
+    if (cmd && (key.getKeyCode() == 'Y' || key.getKeyCode() == 'y'))
+    {
+        if (processor.redo())
+            afterUndoRedo();
+        return true;
+    }
+    if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
+    {
+        markUserEdit();
+        if (auto* on = processor.apvts.getParameter (params::bandId (bandPanel.getBand(), "on")))
+        {
+            on->beginChangeGesture();
+            on->setValueNotifyingHost (0.0f);
+            on->endChangeGesture();
+        }
+        return true;
+    }
+    return false; // everything else (space bar, transport keys...) goes to the host
+}
+
 void AirEqAudioProcessorEditor::timerCallback()
 {
     display.updateAnalyzer();
     display.repaint();
 
-    if (++timerTicks % 3 == 0)
+    if (++timerTicks % 3 != 0)
+        return;
+
+    table.repaint();
+    bandPanel.refreshState();
+    airPanel.refreshState();
+    presetBar.refresh();
+
+    // Commit an undo step when a user edit is finished (mouse released).
+    if (juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown())
+        return;
+    auto now = processor.presets.captureValues();
+    if (now != lastStable)
     {
-        table.repaint();
-        bandPanel.refreshState();
-        airPanel.refreshState();
+        if (userTouched)
+            processor.pushUndoSnapshot (lastStable);
+        userTouched = false;
+        lastStable = std::move (now);
     }
 }
 
@@ -60,10 +126,10 @@ void AirEqAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("AIR EQ", 20, 0, 90, 56, juce::Justification::centredLeft);
     g.setColour (theme::textDim);
     g.setFont (theme::font (10.0f));
-    g.drawText ("DYNAMIC EQ + AIR SATURATION", 104, 0, 240, 56, juce::Justification::centredLeft);
+    g.drawText ("DYNAMIC EQ + AIR SATURATION", 98, 0, 220, 56, juce::Justification::centredLeft);
 
     g.setFont (theme::font (11.0f));
-    g.drawText ("Oversampling 2x", getWidth() - 330, 0, 120, 56, juce::Justification::centredRight);
+    g.drawText ("Oversampling 2x", getWidth() - 300, 0, 100, 56, juce::Justification::centredRight);
 
     g.setColour (theme::panelEdge);
     g.fillRect (0, 56, getWidth(), 1);
@@ -71,7 +137,8 @@ void AirEqAudioProcessorEditor::paint (juce::Graphics& g)
 
 void AirEqAudioProcessorEditor::resized()
 {
-    output.setBounds (getWidth() - 190, 2, 170, 52);
+    presetBar.setBounds ((getWidth() - PresetBar::preferredWidth) / 2 - 20, 13, PresetBar::preferredWidth, 30);
+    output.setBounds (getWidth() - 180, 2, 170, 52);
     table.setBounds (16, 72, 304, 400);
     display.setBounds (336, 72, 848, 400);
     bandPanel.setBounds (16, 488, 784, 216);

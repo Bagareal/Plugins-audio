@@ -1,0 +1,137 @@
+name: Build
+
+# Every push to main: build and test on macOS, Windows and Linux.
+# A tag like v0.2.0: the same, plus installers attached to a GitHub release.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-14
+          - name: Windows
+            os: windows-latest
+          - name: Linux
+            os: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(sed -n 's/^set(AIREQ_VERSION "\([0-9.]*\)".*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libxcomposite-dev libxext-dev libfreetype-dev libgl1-mesa-dev
+
+      - name: Configure
+        shell: bash
+        run: |
+          EXTRA=()
+          if [ "$RUNNER_OS" == "macOS" ]; then EXTRA+=(-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"); fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIREQ_BUILD_TESTS=ON \
+                -DAIREQ_VERSION=${{ steps.version.outputs.version }} "${EXTRA[@]}"
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" == "Windows" ]; then
+            ./build/AirEQTests_artefacts/Release/AirEQTests.exe
+          else
+            ./build/AirEQTests_artefacts/Release/AirEQTests
+          fi
+
+      - name: Validate Audio Unit (auval)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --force --deep --sign - "$HOME/Library/Audio/Plug-Ins/Components/Air EQ.component"
+          killall -9 AudioComponentRegistrar || true
+          sleep 2
+          auval -v aufx AiEq Bgrl
+
+      - name: macOS installer
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          packaging/macos/build-pkg.sh build "${{ steps.version.outputs.version }}" "dist/AirEQ-${{ steps.version.outputs.version }}-macos.pkg"
+
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=${{ steps.version.outputs.version }}" "/DSourceDir=$PWD\build\AirEQ_artefacts\Release" "/DOutputDir=$PWD\dist" packaging\windows\AirEQ.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Linux package
+        if: runner.os == 'Linux'
+        run: |
+          V="${{ steps.version.outputs.version }}"
+          PKG="AirEQ-$V-linux-x64"
+          mkdir -p "dist/$PKG"
+          cp -R "build/AirEQ_artefacts/Release/VST3/Air EQ.vst3" "dist/$PKG/"
+          cp "build/AirEQ_artefacts/Release/Standalone/Air EQ" "dist/$PKG/"
+          cp packaging/linux/install.sh packaging/linux/uninstall.sh LICENSE "dist/$PKG/"
+          tar -C dist -czf "dist/$PKG.tar.gz" "$PKG"
+          rm -rf "dist/$PKG"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirEQ-${{ matrix.name }}
+          path: dist/*
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body: |
+            ## Download
+
+            | System | File |
+            | --- | --- |
+            | macOS 11 or newer (Apple Silicon and Intel) | the `.pkg` file |
+            | Windows 10/11, 64-bit | the `-windows-setup.exe` file |
+            | Linux x64 | the `.tar.gz` file |
+
+            Installing over an older version updates it. Restart your DAW afterwards.
+
+            The installers are not signed with paid certificates, so macOS and Windows show a warning
+            the first time: see [How to install](https://github.com/Bagareal/Air-EQ#how-to-install).

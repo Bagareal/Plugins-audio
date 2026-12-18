@@ -284,6 +284,58 @@ int main (int argc, char** argv)
         check (std::abs (f - 3333.0f) < 1.0f, "state save/restore keeps band 5 freq (Hz)", f);
     }
 
+    // 9. Presets: factory load, user save/load/rename/delete, dirty flag, reset, next/prev
+    {
+        auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("AirEQPresetTest");
+        dir.deleteRecursively();
+        auto& pm = p.presets;
+        pm.setDirectory (dir);
+
+        pm.resetAll();
+        check (! pm.isDirty() && pm.getCurrentName() == "Default", "presets: reset gives clean Default", 0);
+
+        const int deEsser = pm.getFactoryNames().indexOf ("De-esser");
+        pm.loadFactory (deEsser);
+        const float f = p.apvts.getRawParameterValue (params::bandId (2, "freq"))->load();
+        const bool dyn = p.apvts.getRawParameterValue (params::bandId (2, "dyn"))->load() > 0.5f;
+        check (std::abs (f - 6500.0f) < 1.0f && dyn && pm.getCurrentName() == "De-esser", "presets: factory De-esser loads band 3 at 6.5 kHz (Hz)", f);
+
+        set (p, params::bandId (2, "gain"), 3.0f);
+        check (pm.isDirty(), "presets: editing marks the preset modified", 1);
+
+        check (pm.saveUser ("My Vocal") && dir.getChildFile ("My Vocal.aireqpreset").existsAsFile(), "presets: user preset saved to file", 1);
+        check (! pm.isDirty() && pm.isCurrentUserPreset(), "presets: after save the preset is clean and user", 1);
+
+        pm.resetAll();
+        pm.loadUser ("My Vocal");
+        const float g = p.apvts.getRawParameterValue (params::bandId (2, "gain"))->load();
+        check (std::abs (g - 3.0f) < 0.01f && pm.getCurrentName() == "My Vocal", "presets: user preset loads back (gain dB)", g);
+
+        check (pm.renameUser ("My Vocal", "Vocal 2") && pm.getUserNames().contains ("Vocal 2") && pm.getCurrentName() == "Vocal 2",
+               "presets: rename", 1);
+
+        pm.loadFactory (0);
+        pm.loadNext (-1); // wraps from the first factory preset to the last user preset
+        check (pm.getCurrentName() == "Vocal 2", "presets: previous from first factory goes to last user", 1);
+        pm.loadNext (1);
+        check (pm.getCurrentName() == "Default", "presets: next wraps back to Default", 1);
+
+        check (pm.deleteUser ("Vocal 2") && pm.getUserNames().isEmpty(), "presets: delete", 1);
+
+        // Undo / redo
+        pm.resetAll();
+        auto before = pm.captureValues();
+        set (p, params::bandId (0, "freq"), 500.0f);
+        p.pushUndoSnapshot (before);
+        p.undo();
+        const float u = p.apvts.getRawParameterValue (params::bandId (0, "freq"))->load();
+        p.redo();
+        const float r = p.apvts.getRawParameterValue (params::bandId (0, "freq"))->load();
+        check (std::abs (u - 40.0f) < 0.5f && std::abs (r - 500.0f) < 0.5f, "undo/redo restores band 1 freq (undo Hz)", u);
+
+        dir.deleteRecursively();
+    }
+
     std::printf ("\nLatency: %d samples\n%s\n", p.getLatencySamples(), failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED");
     return failures == 0 ? 0 : 1;
 }

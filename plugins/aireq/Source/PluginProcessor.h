@@ -5,6 +5,7 @@
 #include "Parameters.h"
 #include "DSP/EqBand.h"
 #include "DSP/AirSaturator.h"
+#include "PresetManager.h"
 
 class AirEqAudioProcessor : public juce::AudioProcessor
 {
@@ -40,6 +41,12 @@ public:
     dsp::BandSettings readBandSettings (int band) const;
 
     juce::AudioProcessorValueTreeState apvts;
+    PresetManager presets { apvts };
+
+    // Undo/redo of edits made in the plugin window (snapshots of all parameter values).
+    void pushUndoSnapshot (std::vector<float> before);
+    bool undo();
+    bool redo();
 
     // GUI helpers
     double getCurrentSampleRate() const noexcept { return currentSampleRate.load(); }
@@ -57,6 +64,9 @@ private:
         std::atomic<float>* place {}; std::atomic<float>* dyn {}; std::atomic<float>* thresh {};
         std::atomic<float>* range {}; std::atomic<float>* attack {}; std::atomic<float>* release {};
     };
+
+    std::vector<std::vector<float>> undoStack, redoStack;
+    static constexpr size_t maxUndo = 100;
 
     std::array<BandParamPointers, params::numBands> bandParams;
     std::array<dsp::EqBand, params::numBands> bands;

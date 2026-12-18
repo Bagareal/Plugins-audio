@@ -34,8 +34,17 @@ void Knob::attach (juce::AudioProcessorValueTreeState& apvts, const juce::String
 {
     attachment.reset();
     attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (apvts, paramId, slider);
-    if (auto* p = apvts.getParameter (paramId))
+    parameter = apvts.getParameter (paramId);
+    if (auto* p = parameter)
+    {
         slider.setDoubleClickReturnValue (true, p->convertFrom0to1 (p->getDefaultValue()));
+        slider.onAltClick = [p]
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->getDefaultValue());
+            p->endChangeGesture();
+        };
+    }
     refreshValue();
 }
 
@@ -101,6 +110,17 @@ BandPanel::BandPanel (AirEqAudioProcessor& p) : processor (p)
 
     for (auto* k : { &freq, &gain, &q, &thresh, &range, &attack, &release })
         addAndMakeVisible (k);
+
+    resetButton.setTooltip ("Reset this band to default");
+    resetButton.onClick = [this]
+    {
+        if (beforeReset) beforeReset();
+        juce::StringArray ids;
+        for (auto* n : { "type", "freq", "gain", "q", "slope", "place", "dyn", "thresh", "range", "attack", "release" })
+            ids.add (params::bandId (currentBand, n));
+        processor.presets.resetParameters (ids);
+    };
+    addAndMakeVisible (resetButton);
 
     setBand (0);
 }
@@ -174,6 +194,8 @@ void BandPanel::resized()
     top.removeFromLeft (8);
     placeBox.setBounds (top.removeFromLeft (96).reduced (0, 1));
     onButton.setBounds (top.removeFromRight (80));
+    top.removeFromRight (10);
+    resetButton.setBounds (top.removeFromRight (28).withSizeKeepingCentre (28, 28));
 
     const int kw = 80, kh = 112, ky = 70;
     int x = 18;
@@ -210,6 +232,14 @@ AirPanel::AirPanel (AirEqAudioProcessor& p) : processor (p)
     onAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (apvts, params::airOn, onButton);
     charAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, params::airChar, characterBox);
 
+    resetButton.setTooltip ("Reset air saturation to default");
+    resetButton.onClick = [this]
+    {
+        if (beforeReset) beforeReset();
+        processor.presets.resetParameters ({ params::airFreq, params::airDrive, params::airTone, params::airMix, params::airChar });
+    };
+    addAndMakeVisible (resetButton);
+
     freq.attach (apvts, params::airFreq);
     drive.attach (apvts, params::airDrive);
     tone.attach (apvts, params::airTone);
@@ -237,6 +267,8 @@ void AirPanel::resized()
     auto top = getLocalBounds().reduced (18, 14).removeFromTop (28);
     title.setBounds (top.removeFromLeft (150));
     onButton.setBounds (top.removeFromRight (44));
+    top.removeFromRight (10);
+    resetButton.setBounds (top.removeFromRight (28).withSizeKeepingCentre (28, 28));
     top.removeFromRight (10);
     characterBox.setBounds (top.removeFromRight (96).reduced (0, 1));
 
