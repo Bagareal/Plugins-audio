@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64" CACHE STRING "macOS architectures")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-set(GOLDRACK_VERSION "0.1.0" CACHE STRING "Plugin version (major.minor.patch)")
+set(GOLDRACK_VERSION "0.1.1" CACHE STRING "Plugin version (major.minor.patch)")
 
 project(goldRack VERSION ${GOLDRACK_VERSION} LANGUAGES C CXX)
 

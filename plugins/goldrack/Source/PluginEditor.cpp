@@ -173,13 +173,13 @@ void GoldRackEditor::resized()
     hqButton.setBounds (842, 16, 58, 30);
     updateButton.setBounds (baseWidth - 20 - UpdateButton::preferredWidth, 16, UpdateButton::preferredWidth, 30);
 
-    display.setBounds (20, 60, 830, 224);
-    vuIn.setBounds (862, 60, 178, 108);
-    vuGr.setBounds (862, 176, 178, 108);
+    display.setBounds (20, 60, 830, 302);
+    vuIn.setBounds (862, 60, 178, 147);
+    vuGr.setBounds (862, 215, 178, 147);
 
-    chain.setBounds (20, 296, 830, 72);
-    inKnob.setBounds (868, 288, 80, GoldKnob::preferredHeight);
-    outKnob.setBounds (954, 288, 80, GoldKnob::preferredHeight);
+    chain.setBounds (20, 374, 830, 72);
+    inKnob.setBounds (868, 364, 80, GoldKnob::preferredHeight);
+    outKnob.setBounds (954, 364, 80, GoldKnob::preferredHeight);
 
-    panel.setBounds (20, 384, baseWidth - 40, baseHeight - 384 - 18);
+    panel.setBounds (20, 462, baseWidth - 40, baseHeight - 462 - 18);
 }

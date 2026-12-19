@@ -135,38 +135,38 @@ void ModulePanel::Page::paint (juce::Graphics& g)
 
 void ModulePanel::Page::resized()
 {
-    // Left column
+    // Left column: selector and switches only
     auto left = juce::Rectangle<int> (margin, 30, leftWidth - 2 * margin, getHeight() - 30 - 8);
     if (choice)
-        choice->setBounds (left.removeFromTop (choice->preferredHeight()));
+        choice->setBounds (left.removeFromTop (choice->preferredHeight (24, 5)));
     if (! toggles.isEmpty())
     {
-        if (choice) left.removeFromTop (8);
-        const int cols = 2, gap = 5, rowH = 26;
+        if (choice) left.removeFromTop (6);
+        const int cols = 2, gap = 5, rowH = 24;
         const int w = (left.getWidth() - gap) / cols;
         const int rows = (toggles.size() + cols - 1) / cols;
         auto area = left.removeFromTop (rows * rowH + (rows - 1) * gap);
         for (int i = 0; i < toggles.size(); ++i)
             toggles[i]->setBounds (area.getX() + (i % cols) * (w + gap), area.getY() + (i / cols) * (rowH + gap), w, rowH);
     }
-    if (extra)
-        extra->setBounds (left.getX(), getHeight() - 8 - GoldKnob::preferredHeight, GoldKnob::preferredWidth + 8, GoldKnob::preferredHeight);
 
-    // Right: main knobs in one row
+    // Right: all knobs in one row (the extra knob last)
     const bool showAdvanced = advancedButton == nullptr || advancedButton->getToggleState();
-    auto right = juce::Rectangle<int> (leftWidth + 16, titleHeight + 6, getWidth() - leftWidth - 32, getHeight() - titleHeight - 14);
-    int count = 0;
-    for (auto* k : knobs)
-        if (showAdvanced || ! advanced.contains (k)) ++count;
-    const int cell = juce::jlimit (90, 122, count > 0 ? right.getWidth() / std::max (count, 6) : 100);
-    int x = right.getX();
-    const int y = right.getCentreY() - GoldKnob::preferredHeight / 2;
+    juce::Array<GoldKnob*> row;
     for (auto* k : knobs)
     {
         const bool visible = showAdvanced || ! advanced.contains (k);
         k->setVisible (visible);
-        if (! visible) continue;
-        k->setBounds (x + (cell - GoldKnob::preferredWidth - 8) / 2, y, GoldKnob::preferredWidth + 8, GoldKnob::preferredHeight);
-        x += cell;
+        if (visible) row.add (k);
     }
+    if (extra) row.add (extra.get());
+
+    auto right = juce::Rectangle<int> (leftWidth + 12, titleHeight, getWidth() - leftWidth - 24, getHeight() - titleHeight - 6);
+    const int count = std::max (1, row.size());
+    const int w = GoldKnob::preferredWidth + 8;
+    const int y = right.getY() + (right.getHeight() - GoldKnob::preferredHeight) / 2;
+    const int cell = right.getWidth() / count; // spread over the whole width
+    const int x0 = right.getX();
+    for (int i = 0; i < row.size(); ++i)
+        row[i]->setBounds (x0 + i * cell + (cell - w) / 2, y, w, GoldKnob::preferredHeight);
 }

@@ -42,9 +42,10 @@ public:
 
         g.saveState();
         g.reduceClipRegion (face.toNearestInt());
-        const auto pivot = juce::Point<float> (face.getCentreX(), face.getBottom() + face.getHeight() * 0.35f);
-        const float radius = face.getHeight() * 1.0f;
         const float span = 0.62f; // radians each side of vertical
+        // The arc and its numbers must fit the width; the arc top sits near the top of the face.
+        const float radius = std::min (face.getHeight() * 0.9f, (face.getWidth() * 0.5f - 18.0f) / std::sin (span) - 15.0f);
+        const auto pivot = juce::Point<float> (face.getCentreX(), face.getY() + 28.0f + radius);
 
         auto pointAt = [&] (float pos, float r)
         {
@@ -100,7 +101,7 @@ public:
         // Label
         g.setColour (theme::vuInk);
         g.setFont (theme::font (11.0f, true));
-        g.drawText (label, face.withTrimmedTop (face.getHeight() * 0.52f).withHeight (16.0f), juce::Justification::centred);
+        g.drawText (label, juce::Rectangle<float> (face.getWidth(), 16.0f).withCentre ({ pivot.x, pivot.y - radius * 0.55f }), juce::Justification::centred);
 
         // Needle
         const auto tip = pointAt (juce::jlimit (-0.02f, 1.02f, needle), radius + 6.0f);
@@ -108,6 +109,7 @@ public:
         g.drawLine ({ pivot.translated (2.0f, 1.0f), tip.translated (2.0f, 1.0f) }, 1.6f);
         g.setColour (juce::Colour (0xff1b1b1b));
         g.drawLine ({ pivot, tip }, 1.4f);
+        g.fillEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre (pivot)); // needle cap
         g.restoreState();
 
         // Glass reflection
