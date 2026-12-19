@@ -588,6 +588,32 @@ int main (int argc, char** argv)
         dir.deleteRecursively();
     }
 
+    // Solo (headphones button): only the band's own frequencies are heard, the band's gain is not applied
+    resetAll (p);
+    set (p, params::bandId (2, "on"), 1); set (p, params::bandId (2, "type"), params::Bell);
+    set (p, params::bandId (2, "freq"), 1000); set (p, params::bandId (2, "gain"), 12); set (p, params::bandId (2, "q"), 2);
+    p.soloBand.store (2);
+    {
+        const double inBand = runSine (p, 1000.0, 0.25f, 0.25f) - sineRmsDb (0.25f);
+        check (std::abs (inBand) < 0.6, "solo bell @1k: level of 1 kHz (dB, no band gain)", inBand);
+        const double lo = runSine (p, 100.0, 0.25f, 0.25f) - sineRmsDb (0.25f);
+        check (lo < -30.0, "solo bell @1k: level of 100 Hz (dB)", lo);
+        const double hi = runSine (p, 10000.0, 0.25f, 0.25f) - sineRmsDb (0.25f);
+        check (hi < -30.0, "solo bell @1k: level of 10 kHz (dB)", hi);
+    }
+    set (p, params::bandId (2, "type"), params::LowCut); set (p, params::bandId (2, "freq"), 200);
+    {
+        const double lo = runSine (p, 50.0, 0.25f, 0.25f) - sineRmsDb (0.25f);
+        const double hi = runSine (p, 2000.0, 0.25f, 0.25f) - sineRmsDb (0.25f);
+        check (std::abs (lo) < 0.6, "solo low cut @200: level of 50 Hz (the cut part, dB)", lo);
+        check (hi < -30.0, "solo low cut @200: level of 2 kHz (dB)", hi);
+    }
+    p.soloBand.store (-1);
+    {
+        const double d = runSine (p, 2000.0, 0.25f, 0.25f) - sineRmsDb (0.25f);
+        check (std::abs (d) < 0.3, "solo off: 2 kHz back to normal (dB)", d);
+    }
+
     std::printf ("\nLatency: %d samples\n%s\n", p.getLatencySamples(), failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED");
     return failures == 0 ? 0 : 1;
 }

@@ -22,6 +22,7 @@ public:
     void refresh();                   // copies the parameter values into the fields
 
     void paint (juce::Graphics&) override;
+    void visibilityChanged() override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override {} // clicks stay inside the popup
 
@@ -38,7 +39,7 @@ private:
     AirEqAudioProcessor& processor;
     int band = 0;
 
-    std::unique_ptr<IconToggle> powerButton, closeButton;
+    std::unique_ptr<IconToggle> powerButton, soloButton, closeButton;
     juce::Label freqField, gainField, qField;
     juce::ComboBox slopeBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> slopeAttachment;

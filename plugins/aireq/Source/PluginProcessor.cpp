@@ -75,6 +75,12 @@ void AirEqAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     outputGain.reset (sampleRate, 0.05);
     outputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (params::outGain)->load()));
 
+    soloMix.reset (sampleRate, 0.02);
+    soloMix.setCurrentAndTargetValue (0.0f);
+    soloActiveBand = -1;
+    soloFilter.reset();
+    soloScratch.setSize (2, samplesPerBlock, false, true, false);
+
     monoScratch.assign ((size_t) samplesPerBlock, 0.0f);
     sidechainScratch.setSize (2, samplesPerBlock, false, true, false);
     analyzerFifo.reset();
@@ -127,6 +133,8 @@ void AirEqAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             ch[1][i] = 0.5f * (l - r);
         }
 
+    const bool soloRunning = renderSolo (ch, numChannels, numSamples);
+
     for (auto& band : bands)
         band.process (ch, numChannels, numSamples, scPtrs[0] != nullptr ? scPtrs : nullptr);
 
@@ -174,6 +182,15 @@ void AirEqAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             juce::FloatVectorOperations::multiply (ch[c], outputGain.getCurrentValue(), numSamples);
     }
 
+    // Solo (headphones button): fade to the soloed band, replacing the whole output
+    if (soloRunning)
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float m = soloMix.getNextValue();
+            for (int c = 0; c < numChannels; ++c)
+                ch[c][i] += m * (soloScratch.getSample (c, i) - ch[c][i]);
+        }
+
     // Analyzer feed (mono sum)
     if ((int) monoScratch.size() < numSamples)
         return; // host gave a bigger block than announced: skip the analyzer, never allocate here
@@ -186,6 +203,60 @@ void AirEqAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         if (scope.blockSize1 > 0) std::copy_n (monoScratch.data(), scope.blockSize1, analyzerBuffer.data() + scope.startIndex1);
         if (scope.blockSize2 > 0) std::copy_n (monoScratch.data() + scope.blockSize1, scope.blockSize2, analyzerBuffer.data() + scope.startIndex2);
     }
+}
+
+// 'ch' holds the Mid/Side input, before the bands. Returns true when soloScratch holds a signal to blend in.
+bool AirEqAudioProcessor::renderSolo (float* const* ch, int numChannels, int numSamples)
+{
+    const int req = soloBand.load();
+    int wanted = -1;
+    if (req >= 0 && req < params::numBands && readBandSettings (req).on)
+        wanted = req;
+
+    soloMix.setTargetValue (wanted >= 0 ? 1.0f : 0.0f);
+
+    if (wanted >= 0 && wanted != soloActiveBand)
+    {
+        soloActiveBand = wanted;
+        soloFilter.reset();
+    }
+
+    if (soloActiveBand < 0 || numSamples > soloScratch.getNumSamples())
+        return false;
+
+    if (wanted < 0 && ! soloMix.isSmoothing() && soloMix.getCurrentValue() <= 0.0f)
+    {
+        soloActiveBand = -1; // fade out finished
+        return false;
+    }
+
+    const auto s = readBandSettings (soloActiveBand);
+    soloFilter.design (s.type, currentSampleRate.load(), s.freq, s.q);
+
+    const bool useMid = s.place != params::Side;
+    const bool useSide = numChannels > 1 && s.place != params::Mid;
+    for (int c = 0; c < numChannels; ++c)
+    {
+        auto* dest = soloScratch.getWritePointer (c);
+        if ((c == 0 && useMid) || (c == 1 && useSide))
+            for (int i = 0; i < numSamples; ++i)
+                dest[i] = soloFilter.process (c, ch[c][i]);
+        else
+            juce::FloatVectorOperations::clear (dest, numSamples);
+    }
+
+    if (numChannels == 2)
+    {
+        auto* m = soloScratch.getWritePointer (0);
+        auto* sd = soloScratch.getWritePointer (1);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float mid = m[i], side = sd[i];
+            m[i] = mid + side;
+            sd[i] = mid - side;
+        }
+    }
+    return true;
 }
 
 int AirEqAudioProcessor::pullAnalyzerSamples (float* dest, int maxSamples)

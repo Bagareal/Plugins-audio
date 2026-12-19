@@ -1,7 +1,7 @@
 {
   "id": "aireq",
   "name": "Air EQ",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "description": "6-band parametric EQ with dynamic EQ, Mid/Side and high-frequency \"air\" saturation.",
   "cmakeTarget": "AirEQ",
   "product": "Air EQ",

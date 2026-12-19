@@ -126,7 +126,7 @@ private:
 class BandPopup::IconToggle : public juce::Button
 {
 public:
-    enum class Kind { power, close };
+    enum class Kind { power, solo, close };
     IconToggle (Kind k) : juce::Button ({}), kind (k) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
     juce::Colour onColour = theme::accent;
 
@@ -138,7 +138,7 @@ public:
             g.setColour (theme::panelEdge);
             g.fillRoundedRectangle (area, 5.0f);
         }
-        const bool on = kind == Kind::power && getToggleState();
+        const bool on = kind != Kind::close && getToggleState();
         g.setColour (on ? onColour : (highlighted ? theme::text : theme::textDim));
 
         const auto c = area.getCentre();
@@ -147,6 +147,13 @@ public:
         {
             p.startNewSubPath (c.x - 4.5f, c.y - 4.5f); p.lineTo (c.x + 4.5f, c.y + 4.5f);
             p.startNewSubPath (c.x + 4.5f, c.y - 4.5f); p.lineTo (c.x - 4.5f, c.y + 4.5f);
+        }
+        else if (kind == Kind::solo)
+        {
+            // headphones: head band and two ear cups
+            p.addCentredArc (c.x, c.y + 1.0f, 6.0f, 6.0f, 0.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+            p.addRoundedRectangle (c.x - 8.0f, c.y + 1.0f, 4.0f, 6.5f, 1.5f);
+            p.addRoundedRectangle (c.x + 4.0f, c.y + 1.0f, 4.0f, 6.5f, 1.5f);
         }
         else
         {
@@ -164,15 +171,22 @@ private:
 BandPopup::BandPopup (AirEqAudioProcessor& p) : processor (p)
 {
     powerButton = std::make_unique<IconToggle> (IconToggle::Kind::power);
+    soloButton = std::make_unique<IconToggle> (IconToggle::Kind::solo);
     closeButton = std::make_unique<IconToggle> (IconToggle::Kind::close);
     typeStrip = std::make_unique<TypeStrip> (*this);
 
     powerButton->setTooltip ("Bypass this band (it stays in place, just switched off)");
+    soloButton->setTooltip ("Listen to this band only (the frequencies it works on)");
     closeButton->setTooltip ("Delete this band");
     powerButton->onClick = [this]
     {
         if (onUserEdit) onUserEdit();
         setReal ("act", powerButton->getToggleState() ? 0.0f : 1.0f);
+        refresh();
+    };
+    soloButton->onClick = [this]
+    {
+        processor.soloBand.store (processor.soloBand.load() == band ? -1 : band);
         refresh();
     };
     closeButton->onClick = [this]
@@ -223,6 +237,7 @@ BandPopup::BandPopup (AirEqAudioProcessor& p) : processor (p)
     slopeBox.setJustificationType (juce::Justification::centredLeft);
 
     addAndMakeVisible (*powerButton);
+    addAndMakeVisible (*soloButton);
     addAndMakeVisible (*closeButton);
     addAndMakeVisible (freqField);
     addAndMakeVisible (gainField);
@@ -236,6 +251,7 @@ BandPopup::BandPopup (AirEqAudioProcessor& p) : processor (p)
 
 BandPopup::~BandPopup()
 {
+    processor.soloBand.store (-1);
     slopeAttachment.reset();
 }
 
@@ -255,9 +271,11 @@ void BandPopup::styleField (juce::Label& l)
 void BandPopup::setBand (int b)
 {
     band = juce::jlimit (0, params::numBands - 1, b);
+    if (processor.soloBand.load() != band)
+        processor.soloBand.store (-1); // one band at a time: another band takes the solo off
     slopeAttachment.reset();
     slopeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (processor.apvts, params::bandId (band, "slope"), slopeBox);
-    powerButton->onColour = theme::bandColour (band);
+    powerButton->onColour = soloButton->onColour = theme::bandColour (band);
     refresh();
     repaint();
 }
@@ -311,6 +329,7 @@ void BandPopup::refresh()
 
     const int type = (int) get ("type");
     powerButton->setToggleState (get ("act") > 0.5f, juce::dontSendNotification);
+    soloButton->setToggleState (processor.soloBand.load() == band, juce::dontSendNotification);
 
     if (! freqField.isBeingEdited()) freqField.setText (formatFrequency (get ("freq")), juce::dontSendNotification);
     if (! gainField.isBeingEdited()) gainField.setText (juce::String::formatted ("%+.2f dB", (double) get ("gain")), juce::dontSendNotification);
@@ -335,12 +354,19 @@ void BandPopup::paint (juce::Graphics& g)
     g.drawRoundedRectangle (area, 8.0f, 1.0f);
 }
 
+void BandPopup::visibilityChanged()
+{
+    if (! isVisible())
+        processor.soloBand.store (-1); // popup closed (or band deleted): the solo goes off with it
+}
+
 void BandPopup::resized()
 {
     auto r = getLocalBounds().reduced (10, 10);
     auto row1 = r.removeFromTop (24);
     powerButton->setBounds (row1.removeFromLeft (24));
     closeButton->setBounds (row1.removeFromRight (24));
+    soloButton->setBounds (row1.removeFromRight (24));
     row1.reduce (6, 0);
     freqField.setBounds (row1);
 

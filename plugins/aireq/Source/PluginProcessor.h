@@ -5,6 +5,7 @@
 #include "Parameters.h"
 #include "DSP/EqBand.h"
 #include "DSP/AirSaturator.h"
+#include "DSP/SoloFilter.h"
 #include "PresetManager.h"
 
 class AirEqAudioProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
@@ -50,6 +51,9 @@ public:
     bool canUndo() const { return ! undoStack.empty(); }
     bool canRedo() const { return ! redoStack.empty(); }
 
+    // Band listened to alone (headphones button of the band popup), -1 = none. Not saved with the project.
+    std::atomic<int> soloBand { -1 };
+
     // GUI helpers
     double getCurrentSampleRate() const noexcept { return currentSampleRate.load(); }
     float getDynamicOffsetDb (int band) const noexcept { return bands[(size_t) band].getDynamicOffsetDb(); }
@@ -59,6 +63,7 @@ public:
     int pullAnalyzerSamples (float* dest, int maxSamples);
 
 private:
+    bool renderSolo (float* const* ch, int numChannels, int numSamples); // fills soloScratch from the Mid/Side input
     void handleAsyncUpdate() override { setLatencySamples (reportedLatency.load()); }
 
     struct BandParamPointers
@@ -78,6 +83,10 @@ private:
     dsp::AirSaturator air;
     std::atomic<int> reportedLatency { 0 }; // changes when the oversampling setting changes
     juce::SmoothedValue<float> outputGain { 1.0f };
+    dsp::SoloFilter soloFilter;
+    juce::SmoothedValue<float> soloMix { 0.0f };
+    int soloActiveBand = -1;                   // audio thread only
+    juce::AudioBuffer<float> soloScratch;      // the soloed signal (L/R)
     juce::AudioBuffer<float> sidechainScratch; // copy of the sidechain input (the detector may run on Mid/Side)
 
     std::atomic<double> currentSampleRate { 44100.0 };
