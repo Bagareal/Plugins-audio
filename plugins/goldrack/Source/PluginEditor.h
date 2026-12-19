@@ -9,8 +9,8 @@
 #include "GUI/ChainStrip.h"
 #include "GUI/ModulePanel.h"
 #include "GUI/PresetBar.h"
-#include "GUI/Dialog.h"
-#include "GUI/UpdateButton.h"
+#include "Dialog.h"
+#include "UpdateButton.h"
 
 class GoldRackEditor : public juce::AudioProcessorEditor, private juce::Timer
 {

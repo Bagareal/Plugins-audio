@@ -1,0 +1,14 @@
+{
+  "id": "aireq",
+  "name": "Air EQ",
+  "version": "0.4.3",
+  "description": "6-band parametric EQ with dynamic EQ, Mid/Side and high-frequency \"air\" saturation.",
+  "cmakeTarget": "AirEQ",
+  "product": "Air EQ",
+  "bundleId": "com.bagareal.aireq",
+  "manufacturerCode": "Bgrl",
+  "pluginCode": "AiE2",
+  "windowsAppId": "{6C1F3B2A-8E4D-4F7A-9B21-5D3E0A7C4B19}",
+  "installerPrefix": "AirEQ",
+  "linuxCommand": "air-eq"
+}

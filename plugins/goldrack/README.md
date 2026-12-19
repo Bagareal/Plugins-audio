@@ -6,7 +6,7 @@ Built with [JUCE](https://juce.com) in C++.
 Formats: AU (Logic Pro, GarageBand), VST3 (Ableton Live, Cubase, Reaper, FL Studio, Bitwig...) and a standalone app.
 Runs on macOS, Windows and Linux.
 
-**Download: [Releases page](https://github.com/Bagareal/goldRack/releases)**
+**Download: [Releases page](https://github.com/Bagareal/Plugins-audio/releases)** (the releases of goldRack are called "goldRack x.y.z"; to install several plug-ins at once use the release "Installer for all plug-ins")
 
 ![goldRack](docs/screenshot.png)
 
@@ -45,8 +45,8 @@ The names describe a style of console; they are not affiliated with any manufact
 
 ## How to install
 
-Download the file for your system from the **[Releases page](https://github.com/Bagareal/goldRack/releases)**
-(open the newest release, then the "Assets" list):
+Download the file for your system from the **[Releases page](https://github.com/Bagareal/Plugins-audio/releases)**
+(open the newest release called "goldRack x.y.z", then the "Assets" list; or use the "Installer for all plug-ins" release to choose between all the plug-ins):
 
 | System | File |
 | --- | --- |
@@ -97,7 +97,7 @@ The VST3 goes to `~/.vst3`, the standalone app to `~/.local/bin/goldrack`. No ad
 
 ## How to update
 
-Download the new version from the [Releases page](https://github.com/Bagareal/goldRack/releases) and install it
+Download the new version from the [Releases page](https://github.com/Bagareal/Plugins-audio/releases) and install it
 exactly as above: it replaces the old version. Your presets are kept. Then restart your DAW: a DAW keeps the
 version it loaded at startup until it is restarted.
 
@@ -109,7 +109,7 @@ Quit your DAW before running it, then open the DAW again. Click the grey version
 
 Privacy: to know whether a newer version exists, the plugin asks GitHub (`api.github.com`, the public releases
 list of this repository) when its window opens, at most once every 6 hours. Nothing else is sent apart from the
-normal web request (your IP address and the user agent `goldRack/<version>`). To turn it off, click the version button and
+normal web request (your IP address and the user agent `goldrack/<version>`). To turn it off, click the version button and
 untick **Check automatically when the window opens**. On Linux the plugin does not check by itself: the version
 button opens the Releases page.
 
@@ -220,11 +220,13 @@ Requirements: CMake 3.22 or newer and a C++20 compiler. JUCE 8.0.10 is downloade
 - Linux (Ubuntu): `sudo apt install build-essential cmake git libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libxext-dev libfreetype-dev libgl1-mesa-dev`
 
 ```bash
-git clone https://github.com/Bagareal/goldRack.git
-cd goldRack
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGOLDRACK_BUILD_TESTS=ON
+git clone https://github.com/Bagareal/Plugins-audio.git
+cd Plugins-audio
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DPLUGINS=goldrack
 cmake --build build --config Release --parallel 8
 ```
+
+(`-DPLUGINS=goldrack` builds only goldRack; leave it out to build every plug-in of the repository.)
 
 On macOS and Linux the plugins are copied to your user plug-in folders after building. On macOS, sign the Audio Unit
 for your Mac and check it:
@@ -238,7 +240,7 @@ auval -v aufx GdRk Bgrl
 ### Tests
 
 ```bash
-./build/goldRackTests_artefacts/Release/goldRackTests
+ctest --test-dir build -C Release --output-on-failure -R goldRackTests
 ```
 
 They check the module order encoding, transparency with default settings, EQ gains for every colour, the colour and
@@ -248,9 +250,10 @@ state save/restore and the CPU use. With a file path as argument the program ren
 ### Making a release
 
 Every push to `main` is built and tested on macOS, Windows and Linux by GitHub Actions
-(`.github/workflows/build.yml`). To publish a new version, change `GOLDRACK_VERSION` in `CMakeLists.txt`
-(for example to `0.2.0`) and push to `main`. When the builds pass, GitHub creates the release `v0.2.0`
-with the three installers on the [Releases page](https://github.com/Bagareal/goldRack/releases).
+(`.github/workflows/build.yml` in the repository root). To publish a new version, change `version` in
+`plugins/goldrack/plugin.json` and push to `main`. When the builds pass, GitHub creates the release `goldrack-v<version>`
+with the three installers on the [Releases page](https://github.com/Bagareal/Plugins-audio/releases), and refreshes the
+"Installer for all plug-ins" release. Pushes that do not change the version are built and tested, without a new release.
 
 ## Licence
 

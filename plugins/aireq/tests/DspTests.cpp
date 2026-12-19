@@ -2,9 +2,9 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include <juce_gui_basics/juce_gui_basics.h>
-#include "GUI/Dialog.h"
+#include "Dialog.h"
 #include "Updater.h"
-#include "GUI/UpdateButton.h"
+#include "UpdateButton.h"
 #include "GUI/ResponseDisplay.h"
 #include <cstdio>
 
@@ -154,7 +154,7 @@ static int snapshot (const char* path, const juce::String& mode, float scale)
             {
                 updater::Release r;
                 r.valid = true; r.version = "9.9.9"; r.pageUrl = updater::releasesPage;
-                r.assetName = "AirEQ-9.9.9-macos.pkg"; r.assetUrl = "https://github.com/Bagareal/Air-EQ/releases/download/v9.9.9/AirEQ-9.9.9-macos.pkg";
+                r.assetName = "AirEQ-9.9.9-macos.pkg"; r.assetUrl = "https://github.com/Bagareal/Plugins-audio/releases/download/aireq-v9.9.9/AirEQ-9.9.9-macos.pkg";
                 ub->onCheckResult (mode == "updatedialog", true, r);
             }
     if (mode.startsWith ("popup"))
@@ -448,26 +448,40 @@ int main (int argc, char** argv)
                "updater: same or older versions are not updates", 1);
         check (updater::currentVersion().isNotEmpty() && updater::currentVersion() != "0.0.0", "updater: build knows its version", 1);
 
-        const juce::String json = R"({"tag_name":"v0.9.0","draft":false,"prerelease":false,
-            "html_url":"https://github.com/Bagareal/Air-EQ/releases/tag/v0.9.0","assets":[
-            {"name":"AirEQ-0.9.0-linux-x64.tar.gz","browser_download_url":"https://github.com/Bagareal/Air-EQ/releases/download/v0.9.0/AirEQ-0.9.0-linux-x64.tar.gz","digest":"sha256:AAAA"},
-            {"name":"AirEQ-0.9.0-macos.pkg","browser_download_url":"https://github.com/Bagareal/Air-EQ/releases/download/v0.9.0/AirEQ-0.9.0-macos.pkg","digest":"sha256:26eabd810291cd7cd32dd4e9c4c5d7070f4ca31d0abc7243b043612976cb7ecf"},
-            {"name":"AirEQ-0.9.0-windows-setup.exe","browser_download_url":"https://github.com/Bagareal/Air-EQ/releases/download/v0.9.0/AirEQ-0.9.0-windows-setup.exe"}]})";
-        const auto mac = updater::parseLatestRelease (json, "macos.pkg");
+        const juce::String json = R"([
+            {"tag_name":"installer","draft":false,"prerelease":false,"html_url":"https://github.com/Bagareal/Plugins-audio/releases/tag/installer","assets":[
+              {"name":"Plugins-audio-installer-macos.pkg","browser_download_url":"https://github.com/Bagareal/Plugins-audio/releases/download/installer/Plugins-audio-installer-macos.pkg"}]},
+            {"tag_name":"goldrack-v5.0.0","draft":false,"prerelease":false,"html_url":"https://github.com/Bagareal/Plugins-audio/releases/tag/goldrack-v5.0.0","assets":[
+              {"name":"goldRack-5.0.0-macos.pkg","browser_download_url":"https://github.com/Bagareal/Plugins-audio/releases/download/goldrack-v5.0.0/goldRack-5.0.0-macos.pkg"}]},
+            {"tag_name":"aireq-v0.8.0","draft":false,"prerelease":false,"html_url":"https://github.com/Bagareal/Plugins-audio/releases/tag/aireq-v0.8.0","assets":[
+              {"name":"AirEQ-0.8.0-macos.pkg","browser_download_url":"https://github.com/Bagareal/Plugins-audio/releases/download/aireq-v0.8.0/AirEQ-0.8.0-macos.pkg"}]},
+            {"tag_name":"aireq-v0.9.0","draft":false,"prerelease":false,
+             "html_url":"https://github.com/Bagareal/Plugins-audio/releases/tag/aireq-v0.9.0","assets":[
+              {"name":"AirEQ-0.9.0-linux-x64.tar.gz","browser_download_url":"https://github.com/Bagareal/Plugins-audio/releases/download/aireq-v0.9.0/AirEQ-0.9.0-linux-x64.tar.gz","digest":"sha256:AAAA"},
+              {"name":"AirEQ-0.9.0-macos.pkg","browser_download_url":"https://github.com/Bagareal/Plugins-audio/releases/download/aireq-v0.9.0/AirEQ-0.9.0-macos.pkg","digest":"sha256:26eabd810291cd7cd32dd4e9c4c5d7070f4ca31d0abc7243b043612976cb7ecf"},
+              {"name":"AirEQ-0.9.0-windows-setup.exe","browser_download_url":"https://github.com/Bagareal/Plugins-audio/releases/download/aireq-v0.9.0/AirEQ-0.9.0-windows-setup.exe"}]}
+        ])";
+        const juce::String prefix = updater::tagPrefix();
+        check (prefix == "aireq-v", "updater: release tags of this plug-in start with its id", 1);
+        const auto mac = updater::parseLatestRelease (json, prefix, "macos.pkg");
         check (mac.valid && mac.version == "0.9.0" && mac.assetName == "AirEQ-0.9.0-macos.pkg"
                    && mac.sha256 == "26eabd810291cd7cd32dd4e9c4c5d7070f4ca31d0abc7243b043612976cb7ecf",
-               "updater: macOS release parsed with installer and checksum", 1);
-        const auto win = updater::parseLatestRelease (json, "windows-setup.exe");
+               "updater: newest release of this plug-in only (not goldRack 5.0.0, not the installer release, not 0.8.0)", 1);
+        const auto win = updater::parseLatestRelease (json, prefix, "windows-setup.exe");
         check (win.valid && win.assetName.endsWith ("windows-setup.exe") && win.sha256.isEmpty(), "updater: Windows installer found, no checksum is fine", 1);
-        check (updater::parseLatestRelease (json, "nothing.zip").assetUrl.isEmpty(), "updater: no installer for an unknown system", 1);
-        check (! updater::parseLatestRelease ("not json", "macos.pkg").valid, "updater: garbage is rejected", 1);
-        check (! updater::parseLatestRelease (json.replace ("\"prerelease\":false", "\"prerelease\":true"), "macos.pkg").valid, "updater: pre-releases are ignored", 1);
-        check (! updater::isTrustedDownloadUrl ("https://evil.example.com/Bagareal/Air-EQ/releases/download/v1/x.pkg")
-                   && ! updater::isTrustedDownloadUrl ("http://github.com/Bagareal/Air-EQ/releases/download/v1/x.pkg")
-                   && updater::isTrustedDownloadUrl ("https://github.com/Bagareal/Air-EQ/releases/download/v1/x.pkg"),
+        check (updater::parseLatestRelease (json, prefix, "nothing.zip").assetUrl.isEmpty(), "updater: no installer for an unknown system", 1);
+        check (! updater::parseLatestRelease ("not json", prefix, "macos.pkg").valid, "updater: garbage is rejected", 1);
+        check (! updater::parseLatestRelease ("[]", prefix, "macos.pkg").valid && ! updater::parseLatestRelease (json, "other-v", "macos.pkg").valid,
+               "updater: no release with this tag prefix means no update", 1);
+        check (updater::parseLatestRelease (json.replace ("\"tag_name\":\"aireq-v0.9.0\",\"draft\":false,\"prerelease\":false", "\"tag_name\":\"aireq-v0.9.0\",\"draft\":false,\"prerelease\":true"),
+                                            prefix, "macos.pkg").version == "0.8.0",
+               "updater: pre-releases are ignored", 1);
+        check (! updater::isTrustedDownloadUrl ("https://evil.example.com/Bagareal/Plugins-audio/releases/download/v1/x.pkg")
+                   && ! updater::isTrustedDownloadUrl ("http://github.com/Bagareal/Plugins-audio/releases/download/v1/x.pkg")
+                   && updater::isTrustedDownloadUrl ("https://github.com/Bagareal/Plugins-audio/releases/download/aireq-v1/x.pkg"),
                "updater: only HTTPS downloads from the project's releases are accepted", 1);
-        const auto evil = updater::parseLatestRelease (json.replace ("https://github.com/Bagareal/Air-EQ/releases/download/v0.9.0/AirEQ-0.9.0-macos.pkg",
-                                                                     "https://evil.example.com/AirEQ-0.9.0-macos.pkg"), "macos.pkg");
+        const auto evil = updater::parseLatestRelease (json.replace ("https://github.com/Bagareal/Plugins-audio/releases/download/aireq-v0.9.0/AirEQ-0.9.0-macos.pkg",
+                                                                     "https://evil.example.com/AirEQ-0.9.0-macos.pkg"), prefix, "macos.pkg");
         check (evil.valid && evil.assetUrl.isEmpty(), "updater: an installer from another host is dropped", 1);
     }
 

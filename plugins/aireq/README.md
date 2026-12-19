@@ -5,7 +5,7 @@ high-frequency "air" saturation. Built with [JUCE](https://juce.com) in C++.
 Formats: AU (Logic Pro, GarageBand), VST3 (Ableton Live, Cubase, Reaper, FL Studio, Bitwig...) and a standalone app.
 Runs on macOS, Windows and Linux.
 
-**Download: [Releases page](https://github.com/Bagareal/Air-EQ/releases)**
+**Download: [Releases page](https://github.com/Bagareal/Plugins-audio/releases)** (the releases of Air EQ are called "Air EQ x.y.z"; to install several plug-ins at once use the release "Installer for all plug-ins")
 
 ![Air EQ](docs/screenshot.png)
 
@@ -30,8 +30,8 @@ Runs on macOS, Windows and Linux.
 
 ## How to install
 
-Download the file for your system from the **[Releases page](https://github.com/Bagareal/Air-EQ/releases)**
-(open the newest release, then the "Assets" list):
+Download the file for your system from the **[Releases page](https://github.com/Bagareal/Plugins-audio/releases)**
+(open the newest release called "Air EQ x.y.z", then the "Assets" list; or use the "Installer for all plug-ins" release to choose between all the plug-ins):
 
 | System | File |
 | --- | --- |
@@ -82,7 +82,7 @@ The VST3 goes to `~/.vst3`, the standalone app to `~/.local/bin/air-eq`. No admi
 
 ## How to update
 
-Download the new version from the [Releases page](https://github.com/Bagareal/Air-EQ/releases) and install it
+Download the new version from the [Releases page](https://github.com/Bagareal/Plugins-audio/releases) and install it
 exactly as above: it replaces the old version. Your presets are kept. Then restart your DAW: a DAW keeps the
 version it loaded at startup until it is restarted.
 
@@ -96,7 +96,7 @@ Quit your DAW before running it, then open the DAW again. Click the grey version
 
 Privacy: to know whether a newer version exists, the plugin asks GitHub (`api.github.com`, the public releases
 list of this repository) when its window opens, at most once every 6 hours. Nothing else is sent apart from the
-normal web request (your IP address and the user agent `AirEQ/<version>`). To turn it off, click the version button and
+normal web request (your IP address and the user agent `aireq/<version>`). To turn it off, click the version button and
 untick **Check automatically when the window opens**; the setting is stored in a small file in your user settings
 folder. On Linux the plugin does not check by itself: the version button opens the Releases page.
 
@@ -234,11 +234,13 @@ Requirements: CMake 3.22 or newer and a C++20 compiler. JUCE 8.0.10 is downloade
 - Linux (Ubuntu): `sudo apt install build-essential cmake git libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libxext-dev libfreetype-dev libgl1-mesa-dev`
 
 ```bash
-git clone https://github.com/Bagareal/Air-EQ.git
-cd Air-EQ
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAIREQ_BUILD_TESTS=ON
+git clone https://github.com/Bagareal/Plugins-audio.git
+cd Plugins-audio
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DPLUGINS=aireq
 cmake --build build --config Release --parallel 8
 ```
+
+(`-DPLUGINS=aireq` builds only Air EQ; leave it out to build every plug-in of the repository.)
 
 On macOS and Linux the plugins are copied to your user plug-in folders after building
 (`~/Library/Audio/Plug-Ins` on macOS, `~/.vst3` on Linux). On macOS, sign the Audio Unit for your Mac and check it:
@@ -259,7 +261,7 @@ rm -rf "$HOME/Library/Audio/Plug-Ins/Components/Air EQ.component" "$HOME/Library
 ### Tests
 
 ```bash
-./build/AirEQTests_artefacts/Release/AirEQTests
+ctest --test-dir build -C Release --output-on-failure -R AirEQTests
 ```
 
 They check filter gains, cut slopes, the dynamic band, Mid/Side placement, the saturator harmonics,
@@ -268,10 +270,10 @@ stability with extreme settings, state save/restore, presets and undo/redo.
 ### Making a release
 
 Every push to `main` is built and tested on macOS, Windows and Linux by GitHub Actions
-(`.github/workflows/build.yml`). To publish a new version, change `AIREQ_VERSION` in `CMakeLists.txt`
-(for example to `0.3.0`) and push to `main`. When the builds pass, GitHub creates the release `v0.3.0`
-with the three installers on the [Releases page](https://github.com/Bagareal/Air-EQ/releases).
-Pushes that do not change the version are built and tested, without a new release.
+(`.github/workflows/build.yml` in the repository root). To publish a new version, change `version` in
+`plugins/aireq/plugin.json` and push to `main`. When the builds pass, GitHub creates the release `aireq-v<version>`
+with the three installers on the [Releases page](https://github.com/Bagareal/Plugins-audio/releases), and refreshes the
+"Installer for all plug-ins" release. Pushes that do not change the version are built and tested, without a new release.
 
 ## Not implemented yet
 

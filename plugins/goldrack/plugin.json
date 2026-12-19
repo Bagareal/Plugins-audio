@@ -1,0 +1,14 @@
+{
+  "id": "goldrack",
+  "name": "goldRack",
+  "version": "0.1.1",
+  "description": "Vocal channel strip: EQ with selectable console colours, Vintage/Modern saturation, de-esser, de-ploser and one-knob compressor with gate, in any order.",
+  "cmakeTarget": "goldRack",
+  "product": "goldRack",
+  "bundleId": "com.bagareal.goldrack",
+  "manufacturerCode": "Bgrl",
+  "pluginCode": "GdRk",
+  "windowsAppId": "{7FBDDB0E-8615-4699-9FAB-8462317BA3F7}",
+  "installerPrefix": "goldRack",
+  "linuxCommand": "goldrack"
+}
