@@ -8,6 +8,14 @@ VST3 (Ableton Live, Cubase, Reaper, FL Studio, Bitwig...) and a standalone app. 
 | **Air EQ** | 6-band parametric EQ with dynamic EQ, Mid/Side and high-frequency "air" saturation | [plugins/aireq](plugins/aireq) |
 | **goldRack** | Vocal channel strip: EQ with console colours, saturation, de-esser, de-ploser, compressor with gate | [plugins/goldrack](plugins/goldrack) |
 
+### Air EQ
+
+[![Air EQ](plugins/aireq/docs/screenshot.png)](plugins/aireq)
+
+### goldRack
+
+[![goldRack](plugins/goldrack/docs/screenshot.png)](plugins/goldrack)
+
 **Download: [Releases page](https://github.com/Bagareal/Plugins-audio/releases)**
 
 ## How to install
