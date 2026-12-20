@@ -1,4 +1,4 @@
-# Tony C-800 G
+# Emulamic
 
 A free vocal plugin that gives already-recorded voices the colour of a large-diaphragm tube condenser in the style
 of the Sony C-800G: the on-axis frequency response, the proximity effect, a modelled 6AU6A tube stage and the
@@ -6,9 +6,9 @@ self-noise. It is not affiliated with Sony. Built with [JUCE](https://juce.com) 
 Formats: AU (Logic Pro, GarageBand), VST3 (Ableton Live, Cubase, Reaper, FL Studio, Bitwig...) and a standalone app.
 Runs on macOS (Apple Silicon and Intel), Windows and Linux.
 
-**Download: [Releases page](https://github.com/Bagareal/Plugins-audio/releases)** (the releases of this plug-in are called "Tony C-800 G x.y.z"; to install several plug-ins at once use the release "Installer for all plug-ins")
+**Download: [Releases page](https://github.com/Bagareal/Plugins-audio/releases)** (the releases of this plug-in are called "Emulamic x.y.z"; to install several plug-ins at once use the release "Installer for all plug-ins")
 
-![Tony C-800 G](docs/screenshot.png)
+![Emulamic](docs/screenshot.png)
 
 Author: Erfonico
 
@@ -39,8 +39,8 @@ Author: Erfonico
 
 The displays show the capsule response and the polar pattern, a mic-level meter in dB SPL, the tube drive,
 the output level and the latency. Seven factory presets, user presets, A/B, undo and redo
-(Cmd/Ctrl+Z, Cmd/Ctrl+Y). User presets are in `~/Library/Audio/Presets/Bagareal/Tony C-800 G` (macOS) or
-`Documents/Bagareal/Tony C-800 G/Presets` (Windows, Linux).
+(Cmd/Ctrl+Z, Cmd/Ctrl+Y). User presets are in `~/Library/Audio/Presets/Bagareal/Emulamic` (macOS) or
+`Documents/Bagareal/Emulamic/Presets` (Windows, Linux).
 
 ## CPU and latency
 
@@ -63,16 +63,16 @@ If you have measurements, update `Source/DSP/Reference.cpp`.
 ## How to install
 
 Download the file for your system from the **[Releases page](https://github.com/Bagareal/Plugins-audio/releases)**
-(open the newest release called "Tony C-800 G x.y.z", then the "Assets" list):
+(open the newest release called "Emulamic x.y.z", then the "Assets" list):
 
 | System | File |
 | --- | --- |
-| macOS 11 or newer, Apple Silicon and Intel | `TonyC800G-<version>-macos.pkg` |
-| Windows 10/11, 64-bit | `TonyC800G-<version>-windows-setup.exe` |
-| Linux x64 | `TonyC800G-<version>-linux-x64.tar.gz` |
+| macOS 11 or newer, Apple Silicon and Intel | `Emulamic-<version>-macos.pkg` |
+| Windows 10/11, 64-bit | `Emulamic-<version>-windows-setup.exe` |
+| Linux x64 | `Emulamic-<version>-linux-x64.tar.gz` |
 
 The installers are not signed: see the security warnings section of the [main README](../../README.md).
-Command to start the standalone app on Linux: `tony-c800g`.
+Command to start the standalone app on Linux: `emulamic`.
 
 ## Build
 

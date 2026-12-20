@@ -31,7 +31,7 @@ namespace
     }
 }
 
-MicEngine::MicEngine() : juce::Thread ("Tony C-800 G design")
+MicEngine::MicEngine() : juce::Thread ("Emulamic design")
 {
 }
 

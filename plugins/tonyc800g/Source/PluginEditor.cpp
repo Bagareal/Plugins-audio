@@ -292,9 +292,9 @@ private:
             g.setFont (juce::Font (juce::FontOptions (serif, 20.0f, juce::Font::bold).withKerningFactor (0.2f)));
             if (pass == 0)
                 for (auto o : { -1, 1 })
-                    g.drawText ("TONY C-800 G", 28 + o, 4, 220, 36, juce::Justification::centredLeft, false);
+                    g.drawText ("EMULAMIC", 28 + o, 4, 220, 36, juce::Justification::centredLeft, false);
             else
-                g.drawText ("TONY C-800 G", 28, 4, 220, 36, juce::Justification::centredLeft, false);
+                g.drawText ("EMULAMIC", 28, 4, 220, 36, juce::Justification::centredLeft, false);
         }
     }
 
@@ -323,8 +323,9 @@ private:
             const auto micImage = juce::ImageCache::getFromMemory (BinaryData::mic_png, BinaryData::mic_pngSize);
             if (micImage.isValid())
             {
-                const float mh = win.getHeight() - 30.0f;
-                const float mw = mh * (float) micImage.getWidth() / (float) micImage.getHeight();
+                const float aspect = (float) micImage.getWidth() / (float) micImage.getHeight();
+                const float mh = juce::jmin (win.getHeight() - 30.0f, (win.getWidth() - 24.0f) / aspect);
+                const float mw = mh * aspect;
                 const juce::Rectangle<float> mr (win.getCentreX() - mw * 0.5f, win.getY() + 15.0f, mw, mh);
                 g.setGradientFill (juce::ColourGradient (Colour (0x99000000), mr.getCentreX(), mr.getBottom(), Colour (0x00000000), mr.getCentreX() + mw * 0.9f, mr.getBottom() + 14.0f, true));
                 g.fillEllipse (mr.getCentreX() - mw * 0.9f, mr.getBottom() - 8.0f, mw * 1.8f, 22.0f);

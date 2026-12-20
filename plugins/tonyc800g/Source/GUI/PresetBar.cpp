@@ -408,7 +408,7 @@ void PresetBar::confirmReset()
 void PresetBar::exportPresets()
 {
     const auto suggested = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                               .getChildFile (juce::String ("Tony C-800 G presets ")
+                               .getChildFile (juce::String ("Emulamic presets ")
                                               + juce::Time::getCurrentTime().formatted ("%Y-%m-%d")
                                               + PresetManager::bankExtension);
 
@@ -443,7 +443,7 @@ void PresetBar::importPresets()
                               const auto names = safe->presets.readBankNames (file);
                               if (names.isEmpty())
                               {
-                                  notice (*safe, "This file does not contain any Tony C-800 G presets.");
+                                  notice (*safe, "This file does not contain any Emulamic presets.");
                                   return;
                               }
                               safe->askImportMode (file, names);

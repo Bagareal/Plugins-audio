@@ -34,10 +34,10 @@ juce::File PresetManager::defaultDirectory()
 {
    #if JUCE_MAC
     return juce::File::getSpecialLocation (juce::File::userHomeDirectory)
-        .getChildFile ("Library/Audio/Presets/Bagareal/Tony C-800 G");
+        .getChildFile ("Library/Audio/Presets/Bagareal/Emulamic");
    #else
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-        .getChildFile ("Bagareal").getChildFile ("Tony C-800 G").getChildFile ("Presets");
+        .getChildFile ("Bagareal").getChildFile ("Emulamic").getChildFile ("Presets");
    #endif
 }
 

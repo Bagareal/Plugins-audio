@@ -4,8 +4,8 @@
 
 // Factory presets (built into the plugin) and user presets (one file per preset).
 // User preset folder:
-//   macOS:          ~/Library/Audio/Presets/Bagareal/Tony C-800 G
-//   Windows, Linux: <Documents>/Bagareal/Tony C-800 G/Presets
+//   macOS:          ~/Library/Audio/Presets/Bagareal/Emulamic
+//   Windows, Linux: <Documents>/Bagareal/Emulamic/Presets
 class PresetManager
 {
 public:
