@@ -238,10 +238,10 @@ void PresetManager::loadNext (int direction)
 
 //==============================================================================
 // Backup and restore. Bank file layout:
-//   <TonyC800GBank format="1"><Preset name="My Vocal"><{state tag} .../></Preset> ...</TonyC800GBank>
+//   <EmulamicBank format="1"><Preset name="My Vocal"><{state tag} .../></Preset> ...</EmulamicBank>
 namespace
 {
-const char* const bankTag = "TonyC800GBank";
+const char* const bankTag = "EmulamicBank";
 
 // Returns the (name, state element) pairs of a bank file or of a single preset file.
 std::vector<std::pair<juce::String, std::unique_ptr<juce::XmlElement>>>

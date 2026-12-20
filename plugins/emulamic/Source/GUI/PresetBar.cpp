@@ -187,7 +187,7 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 }
 
 //==============================================================================
-PresetBar::PresetBar (TonyProcessor& p, std::function<void()> before)
+PresetBar::PresetBar (EmulamicProcessor& p, std::function<void()> before)
     : processor (p), presets (p.presets), beforeChange (std::move (before))
 {
     for (auto* b : { &undoButton, &redoButton, &abButton, &copyButton, &prevButton, &nameButton, &nextButton, &saveButton, &resetButton })

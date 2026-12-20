@@ -1,4 +1,4 @@
-// Offline checks of the DSP and the processor. Build with -DBUILD_TESTS=ON and run TonyC800GTests (ctest runs it).
+// Offline checks of the DSP and the processor. Build with -DBUILD_TESTS=ON and run EmulamicTests (ctest runs it).
 // Optional argument: a path; the editor is then rendered to that PNG file instead (screenshot).
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -13,10 +13,10 @@
 #include <complex>
 #include <cstdio>
 
-using namespace tony;
+using namespace emulamic;
 
 
-using namespace tony;
+using namespace emulamic;
 
 namespace
 {
@@ -120,7 +120,7 @@ namespace
 //==============================================================================
 struct ReferenceTests : public juce::UnitTest
 {
-    ReferenceTests() : juce::UnitTest ("Reference data", "tony") {}
+    ReferenceTests() : juce::UnitTest ("Reference data", "emulamic") {}
 
     void runTest() override
     {
@@ -159,7 +159,7 @@ struct ReferenceTests : public juce::UnitTest
 //==============================================================================
 struct VoicingTests : public juce::UnitTest
 {
-    VoicingTests() : juce::UnitTest ("Voicing filter", "tony") {}
+    VoicingTests() : juce::UnitTest ("Voicing filter", "emulamic") {}
 
     static double responseDb (const std::vector<float>& ir, double hz, double sr)
     {
@@ -228,7 +228,7 @@ struct VoicingTests : public juce::UnitTest
 //==============================================================================
 struct TubeTests : public juce::UnitTest
 {
-    TubeTests() : juce::UnitTest ("Tube model", "tony") {}
+    TubeTests() : juce::UnitTest ("Tube model", "emulamic") {}
 
     void runTest() override
     {
@@ -299,7 +299,7 @@ struct TubeTests : public juce::UnitTest
 //==============================================================================
 struct EngineTests : public juce::UnitTest
 {
-    EngineTests() : juce::UnitTest ("Engine", "tony") {}
+    EngineTests() : juce::UnitTest ("Engine", "emulamic") {}
 
     void runTest() override
     {
@@ -569,9 +569,9 @@ namespace
         return true;
     }
 
-    float get (TonyProcessor& p, const char* id) { return *p.apvts.getRawParameterValue (id); }
+    float get (EmulamicProcessor& p, const char* id) { return *p.apvts.getRawParameterValue (id); }
 
-    void set (TonyProcessor& p, const char* id, float v)
+    void set (EmulamicProcessor& p, const char* id, float v)
     {
         auto* prm = p.apvts.getParameter (id);
         prm->setValueNotifyingHost (prm->convertTo0to1 (v));
@@ -580,13 +580,13 @@ namespace
 
 struct PluginTests : public juce::UnitTest
 {
-    PluginTests() : juce::UnitTest ("Plugin processor", "tony") {}
+    PluginTests() : juce::UnitTest ("Plugin processor", "emulamic") {}
 
     void runTest() override
     {
         beginTest ("state round trip");
         {
-            TonyProcessor a;
+            EmulamicProcessor a;
             set (a, params::input, 7.5f);
             set (a, params::voicing, 0.4f);
             set (a, params::pattern, 1.0f);
@@ -597,7 +597,7 @@ struct PluginTests : public juce::UnitTest
             juce::MemoryBlock mb;
             a.getStateInformation (mb);
 
-            TonyProcessor b;
+            EmulamicProcessor b;
             b.setStateInformation (mb.getData(), (int) mb.getSize());
             expectWithinAbsoluteError (get (b, params::input), 7.5f, 0.06f);
             expectWithinAbsoluteError (get (b, params::voicing), 0.4f, 0.002f);
@@ -612,7 +612,7 @@ struct PluginTests : public juce::UnitTest
 
         beginTest ("defaults");
         {
-            TonyProcessor p;
+            EmulamicProcessor p;
             expectWithinAbsoluteError (get (p, params::input), 0.0f, 1.0e-4f); // not exactly 0 after the normalised round trip on some CPUs
             expectWithinAbsoluteError (get (p, params::voicing), 1.0f, 1.0e-4f);
             expectWithinAbsoluteError (get (p, params::mix), 1.0f, 1.0e-4f);
@@ -624,7 +624,7 @@ struct PluginTests : public juce::UnitTest
         beginTest ("every factory preset renders cleanly in both layouts");
         for (int layout = 0; layout < 2; ++layout)
         {
-            TonyProcessor p;
+            EmulamicProcessor p;
             if (layout == 1)
             {
                 juce::AudioProcessor::BusesLayout l;
@@ -653,7 +653,7 @@ struct PluginTests : public juce::UnitTest
 
         beginTest ("mono in, stereo out");
         {
-            TonyProcessor p;
+            EmulamicProcessor p;
             juce::AudioProcessor::BusesLayout l;
             l.inputBuses.add (juce::AudioChannelSet::mono());
             l.outputBuses.add (juce::AudioChannelSet::stereo());
@@ -678,7 +678,7 @@ struct PluginTests : public juce::UnitTest
 
         beginTest ("latency is reported to the host and follows the mode");
         {
-            TonyProcessor p;
+            EmulamicProcessor p;
             p.prepareToPlay (48000.0, 512);
             set (p, params::oversampling, 0.0f);
             juce::AudioBuffer<float> buf (2, 512);
@@ -704,7 +704,7 @@ struct PluginTests : public juce::UnitTest
         for (double sr : { 44100.0, 96000.0, 192000.0 })
             for (int bs : { 1, 7, 64, 1024, 4096 })
             {
-                TonyProcessor p;
+                EmulamicProcessor p;
                 p.prepareToPlay (sr, bs);
                 juce::Random rnd (3);
                 bool ok = true;
@@ -721,7 +721,7 @@ struct PluginTests : public juce::UnitTest
 
         beginTest ("A/B switch keeps both settings");
         {
-            TonyProcessor p;
+            EmulamicProcessor p;
             set (p, params::voicing, 0.2f);
             p.presets.switchAB();
             expectEquals (p.presets.getActiveSlot(), 1);
@@ -734,7 +734,7 @@ struct PluginTests : public juce::UnitTest
 
         beginTest ("preset navigation wraps around");
         {
-            TonyProcessor p;
+            EmulamicProcessor p;
             p.presets.loadFactory (0);
             const auto first = p.presets.getCurrentName();
             p.presets.loadNext (-1);
@@ -745,7 +745,7 @@ struct PluginTests : public juce::UnitTest
 
         beginTest ("undo and redo restore parameter values");
         {
-            TonyProcessor p;
+            EmulamicProcessor p;
             const auto before = p.presets.captureValues();
             set (p, params::input, 7.0f);
             p.pushUndoSnapshot (before);
@@ -758,7 +758,7 @@ struct PluginTests : public juce::UnitTest
 
         beginTest ("editor opens and closes");
         {
-            TonyProcessor p;
+            EmulamicProcessor p;
             p.prepareToPlay (48000.0, 512);
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
             expect (ed != nullptr);
@@ -770,7 +770,7 @@ struct PluginTests : public juce::UnitTest
 
 namespace
 {
-void renderEditor (TonyProcessor& proc, const juce::File& out)
+void renderEditor (EmulamicProcessor& proc, const juce::File& out)
 {
     proc.prepareToPlay (48000.0, 512);
     proc.presets.loadFactory (1);
@@ -788,7 +788,7 @@ void renderEditor (TonyProcessor& proc, const juce::File& out)
     }
 
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
-    ed->setBounds (0, 0, TonyEditor::baseWidth, TonyEditor::baseHeight);
+    ed->setBounds (0, 0, EmulamicEditor::baseWidth, EmulamicEditor::baseHeight);
     for (int i = 0; i < 20; ++i)
         juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
 
@@ -814,7 +814,7 @@ int main (int argc, char** argv)
         for (int mode = 0; mode < 2; ++mode)
             for (int os : { 0, 1, 2, 3 })
             {
-                TonyProcessor p;
+                EmulamicProcessor p;
                 p.prepareToPlay (48000.0, 512);
                 p.apvts.getParameter (params::mode)->setValueNotifyingHost (mode == 1 ? 1.0f : 0.0f);
                 auto* o = p.apvts.getParameter (params::oversampling);
@@ -839,8 +839,8 @@ int main (int argc, char** argv)
 
     if (argc > 1)
     {
-        TonyProcessor p;
-        p.presets.setDirectory (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tonyc800gTestPresets"));
+        EmulamicProcessor p;
+        p.presets.setDirectory (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("emulamicTestPresets"));
         renderEditor (p, juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
         return 0;
     }

@@ -1,19 +1,19 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-using namespace tony;
+using namespace emulamic;
 
 static_assert ((int) params::Cardioid == (int) ref::Cardioid && (int) params::Omni == (int) ref::Omni,
                "pattern ids must match the reference data");
 
-TonyProcessor::TonyProcessor()
+EmulamicProcessor::EmulamicProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "TonyC800G", params::createLayout())
+      apvts (*this, nullptr, "Emulamic", params::createLayout())
 {
 }
 
-bool TonyProcessor::isBusesLayoutSupported (const BusesLayout& l) const
+bool EmulamicProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {
     // Mono or stereo; a mono input can feed a stereo output. Any main layout is accepted for Logic.
     const auto out = l.getMainOutputChannelSet();
@@ -23,7 +23,7 @@ bool TonyProcessor::isBusesLayoutSupported (const BusesLayout& l) const
     return in == out || (in == juce::AudioChannelSet::mono() && out == juce::AudioChannelSet::stereo());
 }
 
-Params TonyProcessor::readParams() const
+Params EmulamicProcessor::readParams() const
 {
     auto v = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
     Params p;
@@ -41,7 +41,7 @@ Params TonyProcessor::readParams() const
     return p;
 }
 
-void TonyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void EmulamicProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     currentSampleRate.store (sampleRate);
     engine.setParams (readParams());
@@ -50,7 +50,7 @@ void TonyProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     setLatencySamples (reportedLatency.load());
 }
 
-void TonyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void EmulamicProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
@@ -77,13 +77,13 @@ void TonyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 }
 
 //==============================================================================
-void TonyProcessor::getStateInformation (juce::MemoryBlock& destData)
+void EmulamicProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     if (auto xml = apvts.copyState().createXml())
         copyXmlToBinary (*xml, destData);
 }
 
-void TonyProcessor::setStateInformation (const void* data, int sizeInBytes)
+void EmulamicProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
@@ -93,7 +93,7 @@ void TonyProcessor::setStateInformation (const void* data, int sizeInBytes)
         }
 }
 
-void TonyProcessor::pushUndoSnapshot (std::vector<float> before)
+void EmulamicProcessor::pushUndoSnapshot (std::vector<float> before)
 {
     if (before == presets.captureValues())
         return;
@@ -103,7 +103,7 @@ void TonyProcessor::pushUndoSnapshot (std::vector<float> before)
     redoStack.clear();
 }
 
-bool TonyProcessor::undo()
+bool EmulamicProcessor::undo()
 {
     if (undoStack.empty())
         return false;
@@ -113,7 +113,7 @@ bool TonyProcessor::undo()
     return true;
 }
 
-bool TonyProcessor::redo()
+bool EmulamicProcessor::redo()
 {
     if (redoStack.empty())
         return false;
@@ -123,12 +123,12 @@ bool TonyProcessor::redo()
     return true;
 }
 
-juce::AudioProcessorEditor* TonyProcessor::createEditor()
+juce::AudioProcessorEditor* EmulamicProcessor::createEditor()
 {
-    return new TonyEditor (*this);
+    return new EmulamicEditor (*this);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new TonyProcessor();
+    return new EmulamicProcessor();
 }

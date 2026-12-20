@@ -2,7 +2,7 @@
 
 #include <vector>
 
-namespace tony
+namespace emulamic
 {
 
 /** Target magnitude of the capsule voicing in dB: the microphone's on-axis response (scaled by
@@ -17,4 +17,4 @@ int voicingTaps (double sampleRate);
 std::vector<float> designVoicingIr (int pattern, double voicing, double proximity,
                                     double sampleRate, bool linearPhase);
 
-} // namespace tony
+} // namespace emulamic

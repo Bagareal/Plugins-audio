@@ -4,7 +4,7 @@
 #include <cmath>
 #include <complex>
 
-namespace tony
+namespace emulamic
 {
 
 namespace
@@ -131,4 +131,4 @@ std::vector<float> designVoicingIr (int pattern, double voicing, double proximit
     return ir;
 }
 
-} // namespace tony
+} // namespace emulamic

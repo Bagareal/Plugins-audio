@@ -77,7 +77,7 @@ Command to start the standalone app on Linux: `emulamic`.
 ## Build
 
 ```
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DPLUGINS="tonyc800g"
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON -DPLUGINS="emulamic"
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```

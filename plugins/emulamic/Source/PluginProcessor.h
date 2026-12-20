@@ -5,11 +5,11 @@
 #include "DSP/MicEngine.h"
 #include "PresetManager.h"
 
-class TonyProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
+class EmulamicProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
 {
 public:
-    TonyProcessor();
-    ~TonyProcessor() override { cancelPendingUpdate(); }
+    EmulamicProcessor();
+    ~EmulamicProcessor() override { cancelPendingUpdate(); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -45,19 +45,19 @@ public:
     bool canUndo() const { return ! undoStack.empty(); }
     bool canRedo() const { return ! redoStack.empty(); }
 
-    tony::MicEngine& getEngine() { return engine; }
+    emulamic::MicEngine& getEngine() { return engine; }
     double getCurrentSampleRate() const noexcept { return currentSampleRate.load(); }
 
 private:
     void handleAsyncUpdate() override { setLatencySamples (reportedLatency.load()); }
-    tony::Params readParams() const;
+    emulamic::Params readParams() const;
 
     std::vector<std::vector<float>> undoStack, redoStack;
     static constexpr size_t maxUndo = 100;
 
-    tony::MicEngine engine;
+    emulamic::MicEngine engine;
     std::atomic<int> reportedLatency { 0 };
     std::atomic<double> currentSampleRate { 44100.0 };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TonyProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EmulamicProcessor)
 };

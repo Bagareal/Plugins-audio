@@ -9,7 +9,7 @@
 #include "TubeModel.h"
 #include "VoicingDesign.h"
 
-namespace tony
+namespace emulamic
 {
 
 struct Params
@@ -112,4 +112,4 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MicEngine)
 };
 
-} // namespace tony
+} // namespace emulamic

@@ -1,6 +1,6 @@
 #include "MicEngine.h"
 
-namespace tony
+namespace emulamic
 {
 
 namespace
@@ -375,4 +375,4 @@ void MicEngine::processChunk (juce::AudioBuffer<float>& buffer, int start, int n
     if (outPk > outPeak.load())     outPeak.store (outPk);
 }
 
-} // namespace tony
+} // namespace emulamic

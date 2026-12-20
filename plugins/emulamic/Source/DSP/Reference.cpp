@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace tony::ref
+namespace emulamic::ref
 {
 
 namespace
@@ -96,4 +96,4 @@ double aWeighting (double hz)
     return ra (std::max (hz, 1.0)) / ra (1000.0);
 }
 
-} // namespace tony::ref
+} // namespace emulamic::ref

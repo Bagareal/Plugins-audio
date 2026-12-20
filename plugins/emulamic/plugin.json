@@ -1,14 +1,14 @@
 {
-  "id": "tonyc800g",
+  "id": "emulamic",
   "name": "Emulamic",
   "version": "0.1.0",
   "description": "Gives recorded vocals the colour of a large-diaphragm tube condenser: capsule response, proximity effect and a modelled tube stage, with a polar and response display.",
-  "cmakeTarget": "TonyC800G",
+  "cmakeTarget": "Emulamic",
   "product": "Emulamic",
-  "bundleId": "com.bagareal.tonyc800g",
+  "bundleId": "com.bagareal.emulamic",
   "manufacturerCode": "Bgrl",
-  "pluginCode": "Tc8g",
-  "windowsAppId": "{DDE2780A-8344-4072-A525-8B039B7C677D}",
+  "pluginCode": "Emlm",
+  "windowsAppId": "{F2F5A872-B55D-45B2-B62A-04B24F407252}",
   "installerPrefix": "Emulamic",
   "linuxCommand": "emulamic"
 }

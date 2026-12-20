@@ -26,7 +26,7 @@ private:
 class PresetBar : public juce::Component
 {
 public:
-    PresetBar (TonyProcessor&, std::function<void()> beforeChange);
+    PresetBar (EmulamicProcessor&, std::function<void()> beforeChange);
 
     void refresh();              // updates the name and the "modified" mark
     void resized() override;
@@ -49,7 +49,7 @@ private:
     void runImport (const juce::File& file, PresetManager::ImportMode mode);
     void askForName (const juce::String& title, const juce::String& initial, std::function<void (juce::String)> onOk);
 
-    TonyProcessor& processor;
+    EmulamicProcessor& processor;
     PresetManager& presets;
     std::function<void()> beforeChange; // records an undo point before presets change the parameters
 

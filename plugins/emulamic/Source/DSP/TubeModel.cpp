@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <vector>
 
-namespace tony
+namespace emulamic
 {
 
 namespace
@@ -155,4 +155,4 @@ double TubeModel::thd (double amplitudeVolts) const
     return std::sqrt (sum) / fundamental;
 }
 
-} // namespace tony
+} // namespace emulamic

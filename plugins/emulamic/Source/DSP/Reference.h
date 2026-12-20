@@ -3,7 +3,7 @@
 // Reference data for the microphone this plug-in is modelled on, taken from the published
 // specifications and the service manual (see docs/MODEL.md for the sources and caveats).
 
-namespace tony::ref
+namespace emulamic::ref
 {
 
 enum Pattern { Cardioid = 0, Omni = 1 };
@@ -40,4 +40,4 @@ double proximityDb (double amount, double hz);
 /** A-weighting magnitude (linear), normalised to 1 at 1 kHz. */
 double aWeighting (double hz);
 
-} // namespace tony::ref
+} // namespace emulamic::ref

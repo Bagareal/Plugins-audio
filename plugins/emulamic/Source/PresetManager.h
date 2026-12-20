@@ -9,7 +9,7 @@
 class PresetManager
 {
 public:
-    static constexpr const char* extension = ".tonyc800gpreset";
+    static constexpr const char* extension = ".emulamicpreset";
 
     explicit PresetManager (juce::AudioProcessorValueTreeState&);
 
@@ -46,9 +46,9 @@ public:
 
     static juce::String sanitiseName (const juce::String& name);
 
-    // Backup: all user presets in one file (extension below). A single .tonyc800gpreset file
+    // Backup: all user presets in one file (extension below). A single .emulamicpreset file
     // can be imported too.
-    static constexpr const char* bankExtension = ".tonyc800gbank";
+    static constexpr const char* bankExtension = ".emulamicbank";
     enum class ImportMode { replace, keepBoth, skipExisting };
     struct ImportResult { int added = 0, replaced = 0, skipped = 0; };
 

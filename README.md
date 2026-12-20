@@ -7,7 +7,7 @@ VST3 (Ableton Live, Cubase, Reaper, FL Studio, Bitwig...) and a standalone app. 
 | --- | --- | --- |
 | **Air EQ** | 6-band parametric EQ with dynamic EQ, Mid/Side and high-frequency "air" saturation | [plugins/aireq](plugins/aireq) |
 | **goldRack** | Vocal channel strip: EQ with console colours, saturation, de-esser, de-ploser, compressor with gate | [plugins/goldrack](plugins/goldrack) |
-| **Emulamic** | Free vocal colour: the response, proximity effect and tube stage of a large-diaphragm tube condenser, for recorded voices | [plugins/tonyc800g](plugins/tonyc800g) |
+| **Emulamic** | Free vocal colour: the response, proximity effect and tube stage of a large-diaphragm tube condenser, for recorded voices | [plugins/emulamic](plugins/emulamic) |
 
 ### Air EQ
 
@@ -19,7 +19,7 @@ VST3 (Ableton Live, Cubase, Reaper, FL Studio, Bitwig...) and a standalone app. 
 
 ### Emulamic
 
-[![Emulamic](plugins/tonyc800g/docs/screenshot.png)](plugins/tonyc800g)
+[![Emulamic](plugins/emulamic/docs/screenshot.png)](plugins/emulamic)
 
 **Download: [Releases page](https://github.com/Bagareal/Plugins-audio/releases)**
 
@@ -57,7 +57,7 @@ cd ~/Downloads
 tar -xzf Plugins-audio-installer-linux-x64.tar.gz
 cd Plugins-audio-installer-linux-x64
 ./install.sh                      # shows the list and asks which plug-ins to install
-./install.sh --plugins aireq      # or choose on the command line (ids: aireq, goldrack, tonyc800g)
+./install.sh --plugins aireq      # or choose on the command line (ids: aireq, goldrack, emulamic)
 ./install.sh --all --no-standalone  # everything, VST3 only
 ```
 

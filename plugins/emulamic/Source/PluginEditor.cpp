@@ -1,19 +1,19 @@
 #include "PluginEditor.h"
 #include <BinaryData.h>
 
-using namespace tony;
+using namespace emulamic;
 
 
-static constexpr int designW = TonyEditor::baseWidth, designH = TonyEditor::baseHeight;
+static constexpr int designW = EmulamicEditor::baseWidth, designH = EmulamicEditor::baseHeight;
 
 //==============================================================================
-class TonyEditor::Content : public juce::Component,
+class EmulamicEditor::Content : public juce::Component,
                             private juce::Timer
 {
 public:
     PresetBar& getPresetBar() { return presetBar; }
 
-    explicit Content (TonyProcessor& p, std::function<void()> beforeChange)
+    explicit Content (EmulamicProcessor& p, std::function<void()> beforeChange)
         : proc (p), apvts (p.apvts), presetBar (p, std::move (beforeChange))
     {
         setLookAndFeel (&laf);
@@ -561,7 +561,7 @@ private:
     }
 
     //==========================================================================
-    TonyProcessor& proc;
+    EmulamicProcessor& proc;
     juce::AudioProcessorValueTreeState& apvts;
     theme::LookAndFeel laf;
 
@@ -576,7 +576,7 @@ private:
 };
 
 //==============================================================================
-TonyEditor::TonyEditor (TonyProcessor& p)
+EmulamicEditor::EmulamicEditor (EmulamicProcessor& p)
     : AudioProcessorEditor (&p), processor (p),
       content (std::make_unique<Content> (p, [this] { markUserEdit(); }))
 {
@@ -598,25 +598,25 @@ TonyEditor::TonyEditor (TonyProcessor& p)
     startTimerHz (10);
 }
 
-TonyEditor::~TonyEditor()
+EmulamicEditor::~EmulamicEditor()
 {
     stopTimer();
     setLookAndFeel (nullptr);
 }
 
-void TonyEditor::mouseDown (const juce::MouseEvent&)
+void EmulamicEditor::mouseDown (const juce::MouseEvent&)
 {
     markUserEdit();
 }
 
-void TonyEditor::afterUndoRedo()
+void EmulamicEditor::afterUndoRedo()
 {
     lastStable = processor.presets.captureValues();
     userTouched = false;
     content->getPresetBar().refresh();
 }
 
-bool TonyEditor::keyPressed (const juce::KeyPress& key)
+bool EmulamicEditor::keyPressed (const juce::KeyPress& key)
 {
     const auto mods = key.getModifiers();
     if (mods.isCommandDown() && (key.getKeyCode() == 'Z' || key.getKeyCode() == 'z'))
@@ -634,7 +634,7 @@ bool TonyEditor::keyPressed (const juce::KeyPress& key)
     return false; // everything else (space bar, transport keys...) goes to the host
 }
 
-void TonyEditor::timerCallback()
+void EmulamicEditor::timerCallback()
 {
     content->getPresetBar().refresh();
 
@@ -651,7 +651,7 @@ void TonyEditor::timerCallback()
     }
 }
 
-void TonyEditor::resized()
+void EmulamicEditor::resized()
 {
     const auto t = juce::AffineTransform::scale ((float) getWidth() / (float) baseWidth);
     content->setBounds (0, 0, baseWidth, baseHeight);

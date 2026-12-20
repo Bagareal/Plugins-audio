@@ -3,7 +3,7 @@
 #include <array>
 #include <cmath>
 
-namespace tony
+namespace emulamic
 {
 
 /** Static model of the microphone's single tube stage.
@@ -50,4 +50,4 @@ struct TubeModel
     }
 };
 
-} // namespace tony
+} // namespace emulamic
