@@ -613,9 +613,9 @@ struct PluginTests : public juce::UnitTest
         beginTest ("defaults");
         {
             TonyProcessor p;
-            expectEquals (get (p, params::input), 0.0f);
-            expectEquals (get (p, params::voicing), 1.0f);
-            expectEquals (get (p, params::mix), 1.0f);
+            expectWithinAbsoluteError (get (p, params::input), 0.0f, 1.0e-4f); // not exactly 0 after the normalised round trip on some CPUs
+            expectWithinAbsoluteError (get (p, params::voicing), 1.0f, 1.0e-4f);
+            expectWithinAbsoluteError (get (p, params::mix), 1.0f, 1.0e-4f);
             expectEquals ((int) get (p, params::pattern), 0);
             expectEquals ((int) get (p, params::mode), 0);
             expect (get (p, params::noise) < 0.5f);
