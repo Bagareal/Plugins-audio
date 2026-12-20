@@ -7,7 +7,7 @@ VST3 (Ableton Live, Cubase, Reaper, FL Studio, Bitwig...) and a standalone app. 
 | --- | --- | --- |
 | **Air EQ** | 6-band parametric EQ with dynamic EQ, Mid/Side and high-frequency "air" saturation | [plugins/aireq](plugins/aireq) |
 | **goldRack** | Vocal channel strip: EQ with console colours, saturation, de-esser, de-ploser, compressor with gate | [plugins/goldrack](plugins/goldrack) |
-| **Emulamic** | Free vocal colour: the response, proximity effect and tube stage of a large-diaphragm tube condenser, for recorded voices | [plugins/emulamic](plugins/emulamic) |
+| **Emulamic** | Free vocal colour: the response, proximity effect and tube stage of a large-diaphragm tube condenser, for recorded voices, with a menu of seven microphones | [plugins/emulamic](plugins/emulamic) |
 
 ### Air EQ
 

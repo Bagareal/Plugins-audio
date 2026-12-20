@@ -27,9 +27,10 @@ Params EmulamicProcessor::readParams() const
 {
     auto v = [this] (const char* id) { return apvts.getRawParameterValue (id)->load(); };
     Params p;
+    p.mic = mics::clampId ((int) std::lround (v (params::mic)));
     p.inputDb = v (params::input);
     p.outputDb = v (params::output);
-    p.pattern = v (params::pattern) > 0.5f ? ref::Omni : ref::Cardioid;
+    p.pattern = mics::effectivePattern (p.mic, v (params::pattern) > 0.5f ? ref::Omni : ref::Cardioid);
     p.voicing = v (params::voicing);
     p.proximity = v (params::proximity);
     p.emission = v (params::tube);

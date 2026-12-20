@@ -42,6 +42,7 @@ target_sources(Emulamic PRIVATE
     Source/PluginEditor.cpp
     Source/GUI/PresetBar.cpp
     Source/DSP/Reference.cpp
+    Source/DSP/Mics.cpp
     Source/DSP/VoicingDesign.cpp
     Source/DSP/TubeModel.cpp
     Source/DSP/MicEngine.cpp)

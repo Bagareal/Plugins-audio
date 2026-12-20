@@ -1,8 +1,8 @@
 {
   "id": "emulamic",
   "name": "Emulamic",
-  "version": "0.1.1",
-  "description": "Gives recorded vocals the colour of a large-diaphragm tube condenser: capsule response, proximity effect and a modelled tube stage, with a polar and response display.",
+  "version": "0.2.0",
+  "description": "Gives recorded vocals the colour of a large-diaphragm tube condenser: capsule response, proximity effect and a modelled tube stage, with a menu of seven microphones and a polar and response display.",
   "cmakeTarget": "Emulamic",
   "product": "Emulamic",
   "bundleId": "com.bagareal.emulamic",

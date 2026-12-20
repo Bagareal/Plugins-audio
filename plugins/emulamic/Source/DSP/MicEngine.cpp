@@ -110,7 +110,7 @@ void MicEngine::prepare (double sampleRate, int maxBlockSize, int numChannels)
     builtEmission = reqEmission.load();
     flipCount = processCount.load();
 
-    builtPattern = builtMode = -1;
+    builtPattern = builtMode = builtMic = -1;
     builtVoicing = builtProx = -1.0f;
     reqVersion.fetch_add (1);
     updateLatency (true);
@@ -120,9 +120,14 @@ void MicEngine::prepare (double sampleRate, int maxBlockSize, int numChannels)
     startThread (juce::Thread::Priority::low);
 }
 
+int MicEngine::effectiveOversampling() const noexcept
+{
+    return mics::info (cur.mic).tube ? juce::jlimit (0, 3, cur.oversampling) : 0;
+}
+
 void MicEngine::updateLatency (bool resetState)
 {
-    const int os = juce::jlimit (0, 3, cur.oversampling);
+    const int os = effectiveOversampling();
     const int type = cur.mode == 1 ? 1 : 0;
 
     if (resetState && (os != lastOs || type != lastType) && os > 0 && oversamplers[(size_t) type][(size_t) os - 1] != nullptr)
@@ -142,24 +147,28 @@ void MicEngine::updateLatency (bool resetState)
 void MicEngine::setParams (const Params& p) noexcept
 {
     cur = p;
+    cur.mic = mics::clampId (p.mic);
+    cur.pattern = mics::effectivePattern (cur.mic, p.pattern);
 
     smIn.setTargetValue (juce::Decibels::decibelsToGain (p.inputDb));
     smOut.setTargetValue (juce::Decibels::decibelsToGain (p.outputDb));
     smMix.setTargetValue (p.mix);
 
-    if (p.pattern != sentPattern || p.mode != sentMode
+    if (cur.mic != sentMic || cur.pattern != sentPattern || p.mode != sentMode
         || std::abs (p.voicing - sentVoicing) > tinyDelta
         || std::abs (p.proximity - sentProx) > tinyDelta
         || std::abs (p.emission - sentEmission) > tinyDelta)
     {
-        reqPattern.store (p.pattern);
+        reqMic.store (cur.mic);
+        reqPattern.store (cur.pattern);
         reqMode.store (p.mode);
         reqVoicing.store (p.voicing);
         reqProx.store (p.proximity);
         reqEmission.store (p.emission);
         reqVersion.fetch_add (1);
 
-        sentPattern = p.pattern;
+        sentMic = cur.mic;
+        sentPattern = cur.pattern;
         sentMode = p.mode;
         sentVoicing = p.voicing;
         sentProx = p.proximity;
@@ -167,7 +176,7 @@ void MicEngine::setParams (const Params& p) noexcept
     }
 
     const int type = p.mode == 1 ? 1 : 0;
-    if (juce::jlimit (0, 3, p.oversampling) != lastOs || type != lastType)
+    if (effectiveOversampling() != lastOs || type != lastType)
         updateLatency (true);
 }
 
@@ -187,16 +196,16 @@ void MicEngine::serviceDesign()
     if (v == doneVersion.load())
         return;
 
-    const int pat = reqPattern.load(), mode = reqMode.load();
+    const int pat = reqPattern.load(), mode = reqMode.load(), mic = reqMic.load();
     const float vo = reqVoicing.load(), px = reqProx.load(), em = reqEmission.load();
 
     if (reqVersion.load() != v)
         return;   // the audio thread changed something while we read: pick it up next time
 
-    if (pat != builtPattern || mode != builtMode
+    if (pat != builtPattern || mode != builtMode || mic != builtMic
         || std::abs (vo - builtVoicing) > 1.0e-4f || std::abs (px - builtProx) > 1.0e-4f)
     {
-        const auto ir = designVoicingIr (pat, (double) vo, (double) px, sr, mode == 1);
+        const auto ir = designVoicingIr (pat, (double) vo, (double) px, sr, mode == 1, mic);
 
         juce::AudioBuffer<float> buf (1, (int) ir.size());
         std::copy (ir.begin(), ir.end(), buf.getWritePointer (0));
@@ -209,6 +218,7 @@ void MicEngine::serviceDesign()
 
         builtPattern = pat;
         builtMode = mode;
+        builtMic = mic;
         builtVoicing = vo;
         builtProx = px;
     }
@@ -271,11 +281,12 @@ void MicEngine::process (juce::AudioBuffer<float>& buffer) noexcept
 void MicEngine::processChunk (juce::AudioBuffer<float>& buffer, int start, int n, int nc) noexcept
 {
     const TubeModel& tube = models[(size_t) activeModel.load (std::memory_order_acquire)];
-    const int pattern = cur.pattern == ref::Omni ? ref::Omni : ref::Cardioid;
+    const int pattern = cur.pattern == ref::Omni ? ref::Omni : ref::Cardioid;   // already limited to what the microphone has
+    const bool tubeOn = mics::info (cur.mic).tube;
     const float sens = (float) ref::relativeSensitivity (pattern);
     const float k = (float) tube.driveVolts * sens;   // grid volts per unit of the voiced signal
     const float invK = 1.0f / k;
-    const int osIdx = juce::jlimit (0, 3, cur.oversampling);
+    const int osIdx = effectiveOversampling();
     const int type = cur.mode == 1 ? 1 : 0;
     const int L = latency.load();
 
@@ -311,8 +322,12 @@ void MicEngine::processChunk (juce::AudioBuffer<float>& buffer, int start, int n
         drivePk = juce::jmax (drivePk, peakOf (work.getReadPointer (ch), n));
     drivePk *= sens;
 
-    // 3. tube stage
-    if (osIdx == 0)
+    // 3. tube stage (dynamic microphones have none)
+    if (! tubeOn)
+    {
+        drivePk = 0.0f;
+    }
+    else if (osIdx == 0)
     {
         for (int ch = 0; ch < nc; ++ch)
         {
@@ -336,7 +351,7 @@ void MicEngine::processChunk (juce::AudioBuffer<float>& buffer, int start, int n
     }
 
     // 4. DC block, self-noise, output level, polarity and mix
-    const float sigma = cur.noise ? noiseSigma[(size_t) pattern] : 0.0f;
+    const float sigma = cur.noise && tubeOn ? noiseSigma[(size_t) pattern] : 0.0f;
     float outPk = 0.0f;
     for (int ch = 0; ch < nc; ++ch)
     {

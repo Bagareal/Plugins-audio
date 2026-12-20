@@ -64,9 +64,31 @@ public:
         invertAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (apvts, params::invert, invertBtn);
         addAndMakeVisible (invertBtn);
 
+        // microphone menu: sits on the plate under the picture of the microphone
+        for (int i = 0; i < mics::Count; ++i)
+        {
+            if (i == mics::C800G)  micBox.addSectionHeading ("TUBE");
+            if (i == mics::Punch)  micBox.addSectionHeading ("DYNAMIC");
+            micBox.addItem (juce::String (mics::info (i).name).toUpperCase(), i + 1);
+        }
+        micBox.setTooltip ("The microphone to emulate. The C-800G is the reference model; the others are voiced from "
+                           "recordings of the same singer. Dynamic microphones have no tube stage");
+        micBox.setWantsKeyboardFocus (false);
+        micAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, params::mic, micBox);
+        micBox.onChange = [this]
+        {
+            // omni exists only on the C-800G: go back to cardioid on the others
+            if (! mics::info (currentMic()).hasOmni && apvts.getRawParameterValue (params::pattern)->load() > 0.5f)
+                patternGroup.attachment->setValueAsCompleteGesture (0.0f);
+            updateMicControls();
+            repaint();
+        };
+        addAndMakeVisible (micBox);
+
         addAndMakeVisible (presetBar);
         addAndMakeVisible (updateButton);
 
+        updateMicControls();
         resized();
         startTimerHz (30);
     }
@@ -80,6 +102,7 @@ public:
     //==========================================================================
     void resized() override
     {
+        micBox.setBounds (54, 580, 224, 28);
         presetBar.setBounds (250, 7, PresetBar::preferredWidth, 30);
         updateButton.setBounds (designW - 20 - UpdateButton::preferredWidth, 7, UpdateButton::preferredWidth, 30);
 
@@ -225,9 +248,29 @@ private:
         addAndMakeVisible (s);
     }
 
+    int currentMic() const
+    {
+        return mics::clampId ((int) std::lround (apvts.getRawParameterValue (params::mic)->load()));
+    }
+
     int currentPattern() const
     {
-        return apvts.getRawParameterValue (params::pattern)->load() > 0.5f ? ref::Omni : ref::Cardioid;
+        return mics::effectivePattern (currentMic(), apvts.getRawParameterValue (params::pattern)->load() > 0.5f ? ref::Omni : ref::Cardioid);
+    }
+
+    /** What the selected microphone does not have is greyed out: omni (C-800G only) and the tube stage (tube microphones only). */
+    void updateMicControls()
+    {
+        const auto& m = mics::info (currentMic());
+        const bool omni = currentPattern() == ref::Omni;
+
+        auto setEnabledIfChanged = [] (juce::Component& c, bool on) { if (c.isEnabled() != on) c.setEnabled (on); };
+        setEnabledIfChanged (*patternGroup.buttons[1], m.hasOmni);
+        setEnabledIfChanged (knobs[2].slider, ! omni);   // proximity: cardioid only
+        setEnabledIfChanged (knobs[3].slider, m.tube);   // tube emission
+        setEnabledIfChanged (noiseBtn, m.tube);
+        for (auto& b : osGroup.buttons)
+            setEnabledIfChanged (*b, m.tube);
     }
 
     //==========================================================================
@@ -360,7 +403,6 @@ private:
         g.fillRoundedRectangle (plate, 4.0f);
         g.setColour (Colour (0x24ffc478));
         g.drawRoundedRectangle (plate.reduced (0.5f), 4.0f, 1.0f);
-        label (g, "C-800 G   TUBE", plate.toNearestInt(), 13.0f, Colour (0xffffbd5a), juce::Justification::centred, 0.3f);
     }
 
     //==========================================================================
@@ -407,7 +449,7 @@ private:
         for (int i = 0; i <= points; ++i)
         {
             const double hz = 20.0 * std::pow (1000.0, (double) i / points);
-            const float x = xOf (hz), y = yOf (voicingTargetDb (pattern, voicing, prox, hz));
+            const float x = xOf (hz), y = yOf (voicingTargetDb (pattern, voicing, prox, hz, currentMic()));
             if (i == 0) { curve.startNewSubPath (x, y); fill.startNewSubPath (x, yOf (0.0)); fill.lineTo (x, y); }
             else        { curve.lineTo (x, y); fill.lineTo (x, y); }
         }
@@ -537,7 +579,10 @@ private:
 
         const int L = proc.getLatencySamples();
         const double sr = proc.getSampleRate() > 0.0 ? proc.getSampleRate() : 48000.0;
-        label (g, "TUBE DRIVE  " + juce::String (driveDb > 0 ? "+" : "") + juce::String (driveDb, 1) + " dB", { 820, 552, 148, 16 }, 11.5f, driveDb > 0.0f ? theme::warm : theme::text, juce::Justification::centredRight, 0.06f);
+        if (mics::info (currentMic()).tube)
+            label (g, "TUBE DRIVE  " + juce::String (driveDb > 0 ? "+" : "") + juce::String (driveDb, 1) + " dB", { 820, 552, 148, 16 }, 11.5f, driveDb > 0.0f ? theme::warm : theme::text, juce::Justification::centredRight, 0.06f);
+        else
+            label (g, "NO TUBE STAGE", { 820, 552, 148, 16 }, 11.5f, theme::muted, juce::Justification::centredRight, 0.06f);
         label (g, "OUT  " + juce::String (outDb, 1) + " dBFS", { 820, 572, 148, 16 }, 11.5f, theme::text, juce::Justification::centredRight, 0.06f);
         label (g, "LATENCY  " + juce::String (L) + " smp  " + juce::String (1000.0 * L / sr, 1) + " ms", { 820, 592, 148, 16 }, 11.0f, theme::muted, juce::Justification::centredRight, 0.04f, false);
     }
@@ -554,9 +599,7 @@ private:
         follow (driveDb, juce::Decibels::gainToDecibels (e.takeDrivePeak(), -120.0f), 1.5f, -60.0f);
         follow (outDb,   juce::Decibels::gainToDecibels (e.takeOutputPeak(), -120.0f), 1.5f, -90.0f);
 
-        const bool omni = currentPattern() == ref::Omni;
-        if (knobs[2].slider.isEnabled() == omni)
-            knobs[2].slider.setEnabled (! omni);
+        updateMicControls();   // also follows the host's automation and presets
 
         repaint (322, 542, 654, 80);
     }
@@ -568,6 +611,8 @@ private:
 
     std::array<Cell, 6> knobs;
     ChoiceGroup patternGroup, modeGroup, osGroup;
+    juce::ComboBox micBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> micAtt;
     PresetBar presetBar;
     UpdateButton updateButton;
     juce::TextButton noiseBtn, invertBtn;

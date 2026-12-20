@@ -23,3 +23,13 @@ The model uses that single limit.
 ## Calibration
 0 dBFS sine = 131 dB SPL RMS. The drive is solved by bisection so that a full-scale cardioid sine yields 1% THD
 (harmonics 2 to 40). Omni drive is lowered by 3 dB.
+
+## Other microphones (since 0.2.0)
+- The extra microphones are not separate models. Each one is the C-800G cardioid response plus a measured difference
+  (`Source/DSP/MicCurves.inc`, made by `tools/derive_mic_curves.py`, see MEASUREMENTS.md), normalised on 1 kHz. The omni
+  pattern, the rated data and the dB SPL scale stay those of the C-800G, and omni is available only for it.
+- Tube microphones share the C-800G tube stage (same load line, same calibration: 0 dBFS = 131 dB SPL = 1 % THD).
+  Their real maximum levels and noise differ and are not modelled.
+- Dynamic microphones skip the tube stage, the oversampling and the self-noise.
+- Proximity: 9 dB at most with a corner at 160 Hz for the tube microphones (as before), 12 dB and 200 Hz for the dynamics.
+  Both are assumptions.

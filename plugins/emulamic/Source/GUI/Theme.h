@@ -66,6 +66,8 @@ public:
         setColour (juce::TooltipWindow::outlineColourId, panelEdge);
         setColour (juce::PopupMenu::headerTextColourId, textDim);
         setColour (juce::Label::textColourId, text);
+        setColour (juce::ComboBox::textColourId, lcdText);
+        setColour (juce::ComboBox::arrowColourId, accent);
         setColour (juce::TextEditor::backgroundColourId, panelDark);
         setColour (juce::TextEditor::textColourId, text);
         setColour (juce::TextEditor::highlightColourId, accent.withAlpha (0.35f));
@@ -75,6 +77,35 @@ public:
     }
 
     juce::Font getPopupMenuFont() override { return font (13.0f); }
+
+    // The microphone menu on the plate under the picture of the microphone: no box of its own, the plate is drawn behind it.
+    juce::Font getComboBoxFont (juce::ComboBox&) override
+    {
+        return juce::Font (juce::FontOptions (13.0f, juce::Font::bold).withKerningFactor (0.3f));
+    }
+
+    void positionComboBoxText (juce::ComboBox& box, juce::Label& label) override
+    {
+        label.setBounds (26, 1, box.getWidth() - 52, box.getHeight() - 2);
+        label.setFont (getComboBoxFont (box));
+        label.setJustificationType (juce::Justification::centred);
+    }
+
+    void drawComboBox (juce::Graphics& g, int w, int h, bool down, int, int, int, int, juce::ComboBox& box) override
+    {
+        const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) w, (float) h).reduced (0.5f);
+        if (box.isMouseOver (true) || down)
+        {
+            g.setColour (juce::Colours::white.withAlpha (down ? 0.10f : 0.06f));
+            g.fillRoundedRectangle (r, 4.0f);
+        }
+
+        const float cx = (float) w - 15.0f, cy = (float) h * 0.5f;
+        juce::Path arrow;
+        arrow.addTriangle (cx - 4.5f, cy - 2.5f, cx + 4.5f, cy - 2.5f, cx, cy + 3.0f);
+        g.setColour (accent.withAlpha (box.isEnabled() ? 1.0f : 0.35f));
+        g.fillPath (arrow);
+    }
 
     void drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
                            float startAngle, float endAngle, juce::Slider& s) override
@@ -243,6 +274,9 @@ public:
         else if (style == "outline") c = on ? accent : muted;
         else if (style == "warm")    c = on ? warm : muted;
         else if (style == "update")  c = avail ? juce::Colour (0xff14261b) : muted;
+
+        if (! b.isEnabled())
+            c = c.withAlpha (0.35f);
 
         g.setColour (c);
         g.setFont (font (style == "round" ? 18.0f : 13.0f, style != "round"));

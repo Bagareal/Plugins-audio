@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "DSP/Mics.h"
 
 // Parameter ids and the parameter layout, shared by the processor, the GUI, the presets and the tests.
 namespace params
@@ -8,6 +9,7 @@ namespace params
 // Same order as ref::Cardioid / ref::Omni in DSP/Reference.h (checked in PluginProcessor.cpp).
 enum Pattern { Cardioid = 0, Omni = 1 };
 
+inline constexpr const char* mic          = "mic";            // index into emulamic::mics (0 = C-800G)
 inline constexpr const char* input        = "input";
 inline constexpr const char* pattern      = "pattern";
 inline constexpr const char* voicing      = "voicing";
@@ -50,6 +52,13 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                                                          juce::StringArray { "1x", "2x", "4x", "8x" }, 1));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { noise, 1 }, "Self-noise", false));
     l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { invert, 1 }, "Polarity invert", false));
+
+    // Added last so that the order of the older parameters does not change. Sessions and presets saved before it
+    // existed do not have it and load as the C-800G.
+    juce::StringArray micNames;
+    for (int i = 0; i < emulamic::mics::Count; ++i)
+        micNames.add (emulamic::mics::info (i).name);
+    l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { mic, 1 }, "Microphone", micNames, 0));
     return l;
 }
 } // namespace params

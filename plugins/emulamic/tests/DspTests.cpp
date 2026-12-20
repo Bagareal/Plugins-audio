@@ -6,6 +6,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "DSP/MicEngine.h"
+#include "DSP/Mics.h"
 #include "DSP/Reference.h"
 #include "DSP/TubeModel.h"
 #include "DSP/VoicingDesign.h"
@@ -768,6 +769,219 @@ struct PluginTests : public juce::UnitTest
 };
 
 
+//==============================================================================
+struct MicTests : public juce::UnitTest
+{
+    MicTests() : juce::UnitTest ("Microphones", "emulamic") {}
+
+    void runTest() override
+    {
+        beginTest ("microphone table");
+        {
+            expectEquals ((int) mics::Count, 7);
+            juce::StringArray names;
+            for (int m = 0; m < mics::Count; ++m)
+            {
+                const juce::String n (mics::info (m).name);
+                expect (n.isNotEmpty() && ! names.contains (n), "unique name " + n);
+                names.add (n);
+                expect (mics::info (m).hasOmni == (m == mics::C800G), "omni only on the C-800G");
+                expectEquals (mics::effectivePattern (m, ref::Omni), m == mics::C800G ? (int) ref::Omni : (int) ref::Cardioid);
+                expectEquals (mics::effectivePattern (m, ref::Cardioid), (int) ref::Cardioid);
+            }
+            expectEquals (mics::clampId (-3), 0);
+            expectEquals (mics::clampId (99), (int) mics::Count - 1);
+            expect (! mics::info (mics::Punch).tube && ! mics::info (mics::Broadcast).tube, "dynamic microphones have no tube");
+            expect (mics::info (mics::Smooth).tube && mics::info (mics::Round).tube && mics::info (mics::Air).tube && mics::info (mics::Dark).tube);
+        }
+
+        beginTest ("curves are sane");
+        for (int m = 0; m < mics::Count; ++m)
+            for (double f = 20.0; f <= 20000.0; f *= 1.07)
+            {
+                const double d = mics::deltaDb (m, f);
+                expect (std::isfinite (d) && d > -40.0 && d < 6.0, juce::String (mics::info (m).name) + " at " + juce::String (f, 0) + " Hz: " + juce::String (d, 1));
+                if (m == mics::C800G)
+                    expectWithinAbsoluteError (d, 0.0, 1.0e-12);
+            }
+
+        beginTest ("the C-800G voicing is unchanged");
+        for (double f : { 30.0, 100.0, 1000.0, 5000.0, 10000.0, 18000.0 })
+        {
+            expectWithinAbsoluteError (voicingTargetDb (ref::Cardioid, 1.0, 0.0, f, mics::C800G), ref::axisResponseDb (ref::Cardioid, f), 1.0e-9);
+            expectWithinAbsoluteError (voicingTargetDb (ref::Omni, 1.0, 0.0, f, mics::C800G), ref::axisResponseDb (ref::Omni, f), 1.0e-9);
+            expectWithinAbsoluteError (voicingTargetDb (ref::Cardioid, 1.0, 0.7, f), voicingTargetDb (ref::Cardioid, 1.0, 0.7, f, mics::C800G), 1.0e-12);
+            expectWithinAbsoluteError (voicingTargetDb (ref::Cardioid, 1.0, 0.7, f, mics::C800G),
+                                       ref::axisResponseDb (ref::Cardioid, f) + ref::proximityDb (0.7, f), 1.0e-9);
+        }
+
+        beginTest ("each microphone has its own voicing");
+        {
+            for (int m = 1; m < mics::Count; ++m)
+            {
+                expectWithinAbsoluteError (voicingTargetDb (ref::Cardioid, 1.0, 0.0, 1000.0, m), 0.0, 1.0e-9);   // normalised on 1 kHz
+                double worst = 0.0;
+                for (double f = 100.0; f <= 16000.0; f *= 1.1)
+                    worst = std::max (worst, std::abs (voicingTargetDb (ref::Cardioid, 1.0, 0.0, f, m) - voicingTargetDb (ref::Cardioid, 1.0, 0.0, f, 0)));
+                expect (worst > 1.5, juce::String (mics::info (m).name) + " differs from the C-800G, worst " + juce::String (worst, 1) + " dB");
+
+                for (double f : { 40.0, 1000.0, 9000.0 })
+                    expectWithinAbsoluteError (voicingTargetDb (ref::Cardioid, 0.0, 0.0, f, m), 0.0, 1.0e-9);   // voicing 0 = flat
+            }
+
+            // the dynamic microphones roll off the lows, all of them are softer on top than the C-800G
+            expect (voicingTargetDb (ref::Cardioid, 1.0, 0.0, 50.0, mics::Broadcast) < voicingTargetDb (ref::Cardioid, 1.0, 0.0, 50.0, 0) - 8.0);
+            expect (voicingTargetDb (ref::Cardioid, 1.0, 0.0, 50.0, mics::Punch) < voicingTargetDb (ref::Cardioid, 1.0, 0.0, 50.0, 0) - 4.0);
+            expect (voicingTargetDb (ref::Cardioid, 1.0, 0.0, 12500.0, mics::Broadcast) < voicingTargetDb (ref::Cardioid, 1.0, 0.0, 12500.0, 0) - 3.0);
+            // the tube microphones leave the low end alone
+            for (int m = mics::Smooth; m <= mics::Dark; ++m)
+                expect (std::abs (voicingTargetDb (ref::Cardioid, 1.0, 0.0, 40.0, m) - voicingTargetDb (ref::Cardioid, 1.0, 0.0, 40.0, 0)) < 0.5,
+                        juce::String (mics::info (m).name) + " keeps the C-800G low end");
+
+            // omni on a microphone without it is the cardioid voicing
+            expectWithinAbsoluteError (voicingTargetDb (ref::Omni, 1.0, 0.3, 5000.0, mics::Air), voicingTargetDb (ref::Cardioid, 1.0, 0.3, 5000.0, mics::Air), 1.0e-12);
+
+            // proximity: the dynamic ones boost more
+            const double tubeBoost = voicingTargetDb (ref::Cardioid, 0.0, 1.0, 30.0, mics::Smooth);
+            const double dynBoost = voicingTargetDb (ref::Cardioid, 0.0, 1.0, 30.0, mics::Punch);
+            expect (tubeBoost > 8.0 && tubeBoost < 9.01, "tube proximity " + juce::String (tubeBoost, 2));
+            expect (dynBoost > tubeBoost, "dynamic proximity " + juce::String (dynBoost, 2));
+        }
+
+        beginTest ("the engine follows each voicing");
+        for (int m = 0; m < mics::Count; ++m)
+        {
+            Params p;
+            p.mic = m;
+            p.oversampling = 0;
+            Rig rig (48000.0, 1, p);
+            expect (rig.apply (p));
+            for (double f : { 60.0, 100.0, 500.0, 1000.0, 4000.0, 10000.0, 14000.0 })
+            {
+                const double got = rig.gainDb (f, 0.003);
+                const double want = voicingTargetDb (0, 1.0, 0.0, f, m);
+                expect (std::abs (got - want) < 0.7, juce::String (mics::info (m).name) + ", " + juce::String (f) + " Hz: " + juce::String (got, 2) + " vs " + juce::String (want, 2));
+            }
+        }
+
+        beginTest ("dynamic microphones have no tube, no self-noise and no oversampling latency");
+        {
+            Params tube, dyn;
+            tube.voicing = dyn.voicing = 0.0f;
+            tube.oversampling = dyn.oversampling = 3;
+            dyn.mic = mics::Punch;
+
+            Rig a (48000.0, 1, tube), b (48000.0, 1, dyn);
+            expect (a.apply (tube) && b.apply (dyn));
+            const double thdTube = a.thdPercent (1.0), thdDyn = b.thdPercent (1.0);
+            logMessage ("full scale THD: tube " + juce::String (thdTube, 3) + " %, dynamic " + juce::String (thdDyn, 4) + " %");
+            expect (thdTube > 0.8);
+            expect (thdDyn < 0.05, "a dynamic microphone adds no distortion");
+            expect (a.engine.getLatencySamples() > 0 && b.engine.getLatencySamples() == 0, "latency of the oversampling is not reported when the tube is off");
+
+            // with the mix at 50% the dry signal must stay aligned with the wet one: no comb filtering
+            dyn.mix = 0.5f;
+            dyn.voicing = 0.0f;
+            expect (b.apply (dyn));
+            expectWithinAbsoluteError (b.gainDb (3000.0, 0.01), 0.0, 0.2);
+
+            // noise
+            tube.noise = dyn.noise = true;
+            expect (a.apply (tube) && b.apply (dyn));
+            const std::vector<float> silence (48000, 0.0f);
+            auto rms = [] (const std::vector<float>& x)
+            {
+                double acc = 0.0;
+                for (size_t i = 24000; i < x.size(); ++i)
+                    acc += (double) x[i] * x[i];
+                return std::sqrt (acc / (double) (x.size() - 24000));
+            };
+            tube.mix = 1.0f;
+            expect (a.apply (tube));
+            expect (rms (a.run (silence)) > 1.0e-7, "tube microphone with self-noise");
+            dyn.mix = 1.0f;
+            expect (b.apply (dyn));
+            expect (rms (b.run (silence)) < 1.0e-9, "no self-noise on a dynamic microphone");
+        }
+
+        beginTest ("changing microphone while running is smooth and stays finite");
+        {
+            Params p;
+            p.voicing = 1.0f;
+            Rig rig (48000.0, 1, p);
+            expect (rig.apply (p));
+            const auto x = sine (220.0, 0.05, 48000.0, 48000);
+            std::vector<float> all;
+            for (int i = 0; i < 12; ++i)
+            {
+                p.mic = (i * 5) % mics::Count;
+                p.pattern = i & 1;                  // omni is ignored where it does not exist
+                p.oversampling = i % 4;
+                rig.engine.setParams (p);
+                const auto y = rig.run (std::vector<float> (x.begin() + i * 3000, x.begin() + (i + 1) * 3000));
+                all.insert (all.end(), y.begin(), y.end());
+                juce::Thread::sleep (30);
+            }
+            expect (allFinite (all, 1.0f));
+            float worstStep = 0.0f;
+            for (size_t i = 1; i < all.size(); ++i)
+                worstStep = std::max (worstStep, std::abs (all[i] - all[i - 1]));
+            logMessage ("largest sample step " + juce::String (worstStep, 4));
+            expect (worstStep < 0.06f, "no clicks");
+        }
+
+        beginTest ("the processor handles the microphone parameter");
+        {
+            EmulamicProcessor a;
+            expectEquals ((int) get (a, params::mic), 0);
+            set (a, params::mic, (float) mics::Dark);
+            set (a, params::pattern, 1.0f);   // omni selected on a microphone that has none
+            juce::MemoryBlock mb;
+            a.getStateInformation (mb);
+
+            EmulamicProcessor b;
+            b.setStateInformation (mb.getData(), (int) mb.getSize());
+            expectEquals ((int) get (b, params::mic), (int) mics::Dark);
+
+            b.prepareToPlay (48000.0, 512);
+            juce::Random rnd (3);
+            for (int blk = 0; blk < 30; ++blk)
+            {
+                juce::AudioBuffer<float> buf (2, 512);
+                fillNoise (buf, rnd, 0.5f);
+                juce::MidiBuffer midi;
+                b.processBlock (buf, midi);
+                expect (finiteAndBounded (buf, 12.0f));
+            }
+
+            // a state saved before the parameter existed loads as the C-800G
+            if (auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize()))
+            {
+                for (auto* child = xml->getFirstChildElement(); child != nullptr; child = child->getNextElement())
+                    if (child->getStringAttribute ("id") == params::mic)
+                    {
+                        xml->removeChildElement (child, true);
+                        break;
+                    }
+                juce::MemoryBlock old;
+                juce::AudioProcessor::copyXmlToBinary (*xml, old);
+                EmulamicProcessor c;
+                set (c, params::mic, (float) mics::Air);
+                c.setStateInformation (old.getData(), (int) old.getSize());
+                expectEquals ((int) get (c, params::mic), 0);
+            }
+            else
+                expect (false, "state could not be read back");
+
+            // factory presets and "Default" start on the C-800G
+            EmulamicProcessor d;
+            set (d, params::mic, (float) mics::Broadcast);
+            d.presets.loadFactory (1);
+            expectEquals ((int) get (d, params::mic), 0);
+        }
+    }
+};
+
 namespace
 {
 void renderEditor (EmulamicProcessor& proc, const juce::File& out)
@@ -850,6 +1064,7 @@ int main (int argc, char** argv)
     TubeTests t;
     EngineTests e;
     PluginTests pt;
+    MicTests mt;
 
     juce::UnitTestRunner runner;
     runner.setAssertOnFailure (false);

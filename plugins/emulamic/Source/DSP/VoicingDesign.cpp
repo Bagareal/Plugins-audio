@@ -1,5 +1,6 @@
 #include "VoicingDesign.h"
 #include "Reference.h"
+#include "Mics.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -49,11 +50,17 @@ namespace
     }
 }
 
-double voicingTargetDb (int pattern, double voicing, double proximity, double hz)
+double voicingTargetDb (int pattern, double voicing, double proximity, double hz, int mic)
 {
-    double db = voicing * ref::axisResponseDb (pattern, hz);
+    pattern = mics::effectivePattern (mic, pattern);
+
+    double db = ref::axisResponseDb (pattern, hz);
+    if (pattern == ref::Cardioid && mic != mics::C800G)
+        db += mics::deltaDb (mic, hz) - mics::deltaDb (mic, 1000.0);   // normalised on 1 kHz like the C-800G table
+
+    db *= voicing;
     if (pattern == ref::Cardioid)
-        db += ref::proximityDb (proximity, hz);
+        db += mic == mics::C800G ? ref::proximityDb (proximity, hz) : mics::proximityDb (mic, proximity, hz);
     return db;
 }
 
@@ -65,7 +72,7 @@ int voicingTaps (double sampleRate)
 }
 
 std::vector<float> designVoicingIr (int pattern, double voicing, double proximity,
-                                    double sampleRate, bool linearPhase)
+                                    double sampleRate, bool linearPhase, int mic)
 {
     const int taps = voicingTaps (sampleRate);
     const size_t M = (size_t) taps * 8;
@@ -74,7 +81,7 @@ std::vector<float> designVoicingIr (int pattern, double voicing, double proximit
 
     std::vector<double> db (M / 2 + 1);
     for (size_t k = 0; k <= M / 2; ++k)
-        db[k] = voicingTargetDb (pattern, voicing, proximity, std::max (1.0, (double) k * sampleRate / (double) M));
+        db[k] = voicingTargetDb (pattern, voicing, proximity, std::max (1.0, (double) k * sampleRate / (double) M), mic);
 
     std::vector<float> ir ((size_t) taps, 0.0f);
 

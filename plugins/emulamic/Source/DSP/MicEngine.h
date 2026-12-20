@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 #include "Reference.h"
+#include "Mics.h"
 #include "TubeModel.h"
 #include "VoicingDesign.h"
 
@@ -16,7 +17,8 @@ struct Params
 {
     float inputDb = 0.0f;
     float outputDb = 0.0f;
-    int   pattern = ref::Cardioid;   // 0 cardioid, 1 omni
+    int   mic = mics::C800G;         // which microphone is emulated (Mics.h)
+    int   pattern = ref::Cardioid;   // 0 cardioid, 1 omni (only the C-800G has it, see mics::effectivePattern)
     float voicing = 1.0f;            // 0..1, how much of the capsule response is applied
     float proximity = 0.0f;          // 0..1, cardioid only
     float emission = 1.0f;           // tube emission, 0.6..1.4
@@ -65,6 +67,7 @@ private:
     void run() override;
     void serviceDesign();
     void updateLatency (bool resetState);
+    int effectiveOversampling() const noexcept;   // the tube stage (and its oversampling) is off for dynamic microphones
     void processChunk (juce::AudioBuffer<float>& buffer, int start, int n, int nc) noexcept;
 
     double sr = 48000.0;
@@ -96,14 +99,14 @@ private:
     uint32_t flipCount = 0;
 
     // design requests (written by the audio thread, read by the worker)
-    std::atomic<int> reqPattern { 0 }, reqMode { 0 };
+    std::atomic<int> reqPattern { 0 }, reqMode { 0 }, reqMic { 0 };
     std::atomic<float> reqVoicing { 1.0f }, reqProx { 0.0f }, reqEmission { 1.0f };
     std::atomic<uint32_t> reqVersion { 1 };
     std::atomic<uint32_t> doneVersion { 0 };
     std::atomic<int> irLoadedTaps { 0 };
-    int builtPattern = -1, builtMode = -1;
+    int builtPattern = -1, builtMode = -1, builtMic = -1;
     float builtVoicing = -1.0f, builtProx = -1.0f, builtEmission = -1.0f;
-    int sentPattern = -1, sentMode = -1;
+    int sentPattern = -1, sentMode = -1, sentMic = -1;
     float sentVoicing = -1.0f, sentProx = -1.0f, sentEmission = -1.0f;
 
     std::atomic<int> latency { 0 };
