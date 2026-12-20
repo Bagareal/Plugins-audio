@@ -80,6 +80,26 @@ public:
                            float startAngle, float endAngle, juce::Slider& s) override
     {
         using juce::Colour;
+
+        // A knob that cannot be changed is drawn in grey: render it normally, then remove the colour.
+        if (! s.isEnabled() && ! drawingGrey)
+        {
+            const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
+            juce::Image img (juce::Image::ARGB, juce::jmax (1, (int) std::ceil ((float) s.getWidth() * scale)),
+                             juce::jmax (1, (int) std::ceil ((float) s.getHeight() * scale)), true);
+            {
+                juce::Graphics ig (img);
+                ig.addTransform (juce::AffineTransform::scale (scale));
+                drawingGrey = true;
+                drawRotarySlider (ig, x, y, w, h, pos, startAngle, endAngle, s);
+                drawingGrey = false;
+            }
+            img.desaturate();
+            g.setOpacity (0.5f);
+            g.drawImageTransformed (img, juce::AffineTransform::scale (1.0f / scale));
+            return;
+        }
+
         const auto b = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
         const auto c = b.getCentre();
         const float R = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
@@ -228,5 +248,8 @@ public:
         g.setFont (font (style == "round" ? 18.0f : 13.0f, style != "round"));
         g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, true);
     }
+
+private:
+    bool drawingGrey = false;
 };
 } // namespace theme

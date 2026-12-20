@@ -138,7 +138,7 @@ public:
             g.setColour (theme::text.withAlpha (a));
             g.setFont (juce::Font (juce::FontOptions (12.5f, juce::Font::bold).withKerningFactor (0.16f)));
             g.drawText (knobs[i].label, x, 360, 106, 18, juce::Justification::centred, false);
-            g.setColour (theme::accent.withAlpha (a));
+            g.setColour (knobs[i].slider.isEnabled() ? theme::accent : theme::muted.withAlpha (a));
             g.setFont (theme::font (13.0f, true));
             g.drawText (knobs[i].param->getCurrentValueAsText(), x, 490, 106, 20, juce::Justification::centred, false);
         }
@@ -164,7 +164,7 @@ private:
                     const juce::StringArray& names, int radioId, const juce::String& tip)
         {
             param = state.getParameter (id);
-            attachment = std::make_unique<juce::ParameterAttachment> (*param, [this] (float v) { show ((int) std::lround (v)); });
+            attachment = std::make_unique<juce::ParameterAttachment> (*param, [&owner, this] (float v) { show ((int) std::lround (v)); owner.repaint(); });
 
             for (int i = 0; i < names.size(); ++i)
             {
@@ -176,6 +176,7 @@ private:
                 b->onClick = [&owner, this, i]
                 {
                     attachment->setValueAsCompleteGesture ((float) i);
+                    owner.repaint();   // the response and polar displays depend on the choice
                 };
                 owner.addAndMakeVisible (*b);
                 buttons.push_back (std::move (b));
