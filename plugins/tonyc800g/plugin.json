@@ -1,0 +1,14 @@
+{
+  "id": "tonyc800g",
+  "name": "Tony C-800 G",
+  "version": "0.1.0",
+  "description": "Gives recorded vocals the colour of a large-diaphragm tube condenser: capsule response, proximity effect and a modelled tube stage, with a polar and response display.",
+  "cmakeTarget": "TonyC800G",
+  "product": "Tony C-800 G",
+  "bundleId": "com.bagareal.tonyc800g",
+  "manufacturerCode": "Bgrl",
+  "pluginCode": "Tc8g",
+  "windowsAppId": "{DDE2780A-8344-4072-A525-8B039B7C677D}",
+  "installerPrefix": "TonyC800G",
+  "linuxCommand": "tony-c800g"
+}
