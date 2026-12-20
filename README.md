@@ -136,6 +136,11 @@ packaging/           files used by the installers (Linux scripts, macOS install 
 .github/workflows/   build, test and release on macOS, Windows and Linux
 ```
 
+## Contributing
+
+Rules every plug-in follows (structure, update button, installers, releases, what must never change, credits):
+[CONTRIBUTING.md](CONTRIBUTING.md). Read it before adding or changing a plug-in.
+
 ## Adding a plug-in
 
 Copy the structure of an existing plug-in folder and fill in its `plugin.json`: the build, the installers (single and
@@ -150,6 +155,7 @@ change `version` in `plugins/<id>/plugin.json` and push to `main`. When the buil
 
 ## Licence
 
-The code in this repository is released under the MIT licence (see `LICENSE`).
+The code in this repository is released under the MIT licence (see `LICENSE`). A plug-in folder with its own
+`LICENSE` file is credited to the author named there.
 JUCE is used under its own licence: free for open-source use under the AGPLv3, or under the JUCE commercial licence
 (free Starter tier up to a yearly revenue limit, paid tiers above). See [juce.com/get-juce](https://juce.com/get-juce).
